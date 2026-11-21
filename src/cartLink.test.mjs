@@ -66,7 +66,7 @@ assert.equal(
 );
 assert.deepEqual(
   [back[1].name, back[1].nameAr, back[1].icon, back[1].qty, back[1].store, back[1].price],
-  ['Tomatoes', 'طماطم', '🥬', 3, null, null],
+  ['Tomatoes', 'طماطم', '🍅', 3, null, null],
   'a catalog item comes back from the catalog',
 );
 assert.deepEqual([back[2].name, back[2].icon, back[2].purchased], ['Almarai laban', '📝', true], 'a typed item');

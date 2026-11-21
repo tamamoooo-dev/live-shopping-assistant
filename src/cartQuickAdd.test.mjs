@@ -50,11 +50,17 @@ assert.deepEqual(matchQuickItems(''), []);
 
 // Fruits: each has its own icon — never the department's 🍎 for all — and no
 // two fruits share one. A fruit with no emoji gets a drawing that exists.
-const fruitItems = fruits.items;
-for (const it of fruitItems) assert.ok(it.ownIcon && it.icon, `${it.id} has its own icon`);
-assert.equal(new Set(fruitItems.map((it) => it.icon)).size, fruitItems.length, 'no two fruits share an icon');
-assert.deepEqual(fruitItems.filter((it) => it.icon === '🍎').map((it) => it.id), ['apples'], 'only apples are 🍎');
-for (const it of fruitItems.filter((f) => f.icon.startsWith('svg:'))) {
+// The same for every item since 2026-11-22 ("do the rest"): no item borrows
+// its department's icon, and no two items anywhere share one.
+for (const it of QUICK_ITEMS) assert.ok(it.ownIcon && it.icon, `${it.id} has its own icon`);
+assert.equal(new Set(QUICK_ITEMS.map((it) => it.icon)).size, QUICK_ITEMS.length, 'no two items share an icon');
+assert.deepEqual(fruits.items.filter((it) => it.icon === '🍎').map((it) => it.id), ['apples'], 'only apples are 🍎');
+// Emoji newer than 2019 (Unicode 13+) show as empty boxes on older phones:
+// those items are drawn instead.
+for (const newer of ['🫓', '🫒', '🫘', '🪥', '🪣', '🫖', '🧋', '🫑', '🫐']) {
+  assert.ok(!QUICK_ITEMS.some((it) => it.icon === newer), `${newer} is not used`);
+}
+for (const it of QUICK_ITEMS.filter((f) => f.icon.startsWith('svg:'))) {
   assert.ok(hasDrawnIcon(it.icon), `${it.id}: drawing ${it.icon} exists`);
   assert.match(iconHtml(it.icon), /^<svg class="qa-svg" viewBox="0 0 32 32"[^>]*>.*<\/svg>$/s, `${it.id} draws`);
   assert.ok(!/\sid=|url\(#/.test(iconHtml(it.icon)), `${it.id}: no ids (repeats on one page)`);
@@ -62,6 +68,6 @@ for (const it of fruitItems.filter((f) => f.icon.startsWith('svg:'))) {
 assert.equal(listEntry('رمان').icon, 'svg:pomegranate', 'a fruit added by typing its name gets its icon');
 assert.equal(iconHtml('🍌'), '🍌', 'an emoji stays text');
 assert.equal(iconHtml('svg:<b>'), 'svg:&lt;b&gt;', 'an unknown name is plain, escaped text');
-assert.equal(QUICK_ITEMS.find((it) => it.id === 'milk-powder').ownIcon, false, 'other items keep the department icon');
+assert.equal(QUICK_ITEMS.find((it) => it.id === 'milk-powder').icon, 'svg:milk-powder', 'milk powder is drawn, not 🥛 again');
 
 console.log('cart quick add tests passed');
