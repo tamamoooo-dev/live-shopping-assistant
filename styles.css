@@ -2526,6 +2526,13 @@ html[lang="ar"] .watch-row.is-compact .watch-name { text-align: right; }
 .cart-quick-item.is-in { border-color: var(--good); }
 .cart-quick-item.is-in .cart-quick-plus { color: #fff; background: var(--good); }
 .cart-quick-qty { font-size: 12px; font-weight: 800; color: var(--good); }
+/* An item's own icon (each fruit): an emoji, or a drawing (quickIcons.js)
+   sized like one. */
+.cart-quick-item-icon { font-size: 17px; line-height: 1; display: inline-flex; }
+/* The drawings leave a margin inside their box; an emoji glyph fills more of
+   its own, so they are drawn a little larger to look the same size. */
+.qa-svg { display: inline-block; width: 1.25em; height: 1.25em; margin: -0.125em 0; vertical-align: -0.25em; }
+.cart-thumb .qa-svg { width: 1.4em; height: 1.4em; }
 .cart-list-chip { --chip: #475569; }
 .cart-noprice { font-size: 12.5px; font-weight: 700; color: var(--muted); }
 

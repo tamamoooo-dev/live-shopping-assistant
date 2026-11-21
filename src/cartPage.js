@@ -16,6 +16,8 @@ import { t, tn, getLang } from './i18n.js';
 import { shareLink } from './cartShare.js';
 import { cartLink, linkPayload, unpackList } from './cartLink.js';
 import { mountQuickAdd } from './cartQuickAdd.js';
+import { QUICK_ITEMS } from './quickAddCatalog.js';
+import { iconHtml } from './quickIcons.js';
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) =>
@@ -27,6 +29,11 @@ const fmt = (n) => (Number.isInteger(n) ? String(n) : Number(n).toFixed(2));
 const hasPrice = (it) => typeof it.price === 'number' && Number.isFinite(it.price);
 const itemName = (it) =>
   (getLang() === 'ar' ? it.nameAr || it.name : it.name || it.nameAr) || t('cart.flyerProduct');
+
+// An everyday item shows the catalog's current icon — so fruits added before
+// each had its own (all 🍎) show theirs now.
+const CATALOG = new Map(QUICK_ITEMS.map((it) => [`list:${it.id}`, it]));
+const iconOf = (it) => CATALOG.get(it.id)?.icon || it.icon || '🛒';
 
 let listRoot = null;
 let sharedRoot = null;
@@ -279,7 +286,7 @@ function itemRow(it, readOnly = false) {
       <div class="cart-thumb">${
         it.image
           ? `<img src="${esc(it.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
-          : `<span aria-hidden="true">${esc(it.icon || '🛒')}</span>`
+          : `<span aria-hidden="true">${iconHtml(iconOf(it))}</span>`
       }</div>
       <div class="cart-info">
         <p class="cart-name" dir="auto">${esc(name)}</p>

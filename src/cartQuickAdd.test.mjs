@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { listEntry, matchQuickItems, quickItemFor } from './cartQuickAdd.js';
 import { QUICK_DEPARTMENTS, QUICK_ITEMS } from './quickAddCatalog.js';
+import { iconHtml, hasDrawnIcon } from './quickIcons.js';
 
 // The catalog: unique ids, both languages, every department has items.
 assert.equal(new Set(QUICK_ITEMS.map((it) => it.id)).size, QUICK_ITEMS.length, 'item ids are unique');
@@ -46,5 +47,21 @@ assert.ok(mil.includes('fresh-milk') && mil.includes('long-life-milk'), 'names c
 assert.ok(matchQuickItems('حليب').some((it) => it.id === 'baby-formula'), 'Arabic word inside a name matches');
 assert.ok(matchQuickItems('رز').some((it) => it.id === 'rice'), 'أرز found from رز');
 assert.deepEqual(matchQuickItems(''), []);
+
+// Fruits: each has its own icon — never the department's 🍎 for all — and no
+// two fruits share one. A fruit with no emoji gets a drawing that exists.
+const fruitItems = fruits.items;
+for (const it of fruitItems) assert.ok(it.ownIcon && it.icon, `${it.id} has its own icon`);
+assert.equal(new Set(fruitItems.map((it) => it.icon)).size, fruitItems.length, 'no two fruits share an icon');
+assert.deepEqual(fruitItems.filter((it) => it.icon === '🍎').map((it) => it.id), ['apples'], 'only apples are 🍎');
+for (const it of fruitItems.filter((f) => f.icon.startsWith('svg:'))) {
+  assert.ok(hasDrawnIcon(it.icon), `${it.id}: drawing ${it.icon} exists`);
+  assert.match(iconHtml(it.icon), /^<svg class="qa-svg" viewBox="0 0 32 32"[^>]*>.*<\/svg>$/s, `${it.id} draws`);
+  assert.ok(!/\sid=|url\(#/.test(iconHtml(it.icon)), `${it.id}: no ids (repeats on one page)`);
+}
+assert.equal(listEntry('رمان').icon, 'svg:pomegranate', 'a fruit added by typing its name gets its icon');
+assert.equal(iconHtml('🍌'), '🍌', 'an emoji stays text');
+assert.equal(iconHtml('svg:<b>'), 'svg:&lt;b&gt;', 'an unknown name is plain, escaped text');
+assert.equal(QUICK_ITEMS.find((it) => it.id === 'milk-powder').ownIcon, false, 'other items keep the department icon');
 
 console.log('cart quick add tests passed');

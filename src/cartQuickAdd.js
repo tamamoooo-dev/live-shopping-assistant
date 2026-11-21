@@ -15,6 +15,7 @@ import { QUICK_DEPARTMENTS, QUICK_ITEMS } from './quickAddCatalog.js';
 import { queryBrochureKnowledge } from './knowledgeClient.js';
 import { knowledgeText } from './brochureKnowledge.js?v=20261023.search2';
 import { t, getLang } from './i18n.js';
+import { iconNode } from './quickIcons.js';
 
 const ARABIC = /[؀-ۿ]/;
 const label = (node, lang = getLang()) => (lang === 'ar' ? node.ar || node.en : node.en || node.ar);
@@ -187,7 +188,11 @@ export function mountQuickAdd(container) {
       const qty = held.get(`list:${it.id}`) || 0;
       const chip = el('button', `cart-quick-item${qty ? ' is-in' : ''}`);
       chip.type = 'button';
-      chip.append(el('span', 'cart-quick-plus', qty ? '✓' : '+'), el('span', null, label(it)));
+      chip.append(el('span', 'cart-quick-plus', qty ? '✓' : '+'));
+      // An item with its own icon (each fruit) shows it; the rest would only
+      // repeat the department's.
+      if (it.ownIcon) chip.append(iconNode(it.icon, 'cart-quick-item-icon'));
+      chip.append(el('span', null, label(it)));
       if (qty > 1) chip.append(el('span', 'cart-quick-qty', `×${qty}`));
       chip.setAttribute('aria-label', t('cart.quick.addItem', { name: label(it) }));
       chip.addEventListener('click', () => add(listEntry(label(it))));

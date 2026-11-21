@@ -17,14 +17,18 @@ export const QUICK_DEPARTMENTS = [
     ['lamb', 'Lamb', 'لحم غنم'], ['fish', 'Fish', 'سمك'], ['shrimp', 'Shrimp', 'روبيان'],
   ] },
   // Fruits get their own tab (owner, 2026-11-21); ids kept from Fresh Food.
+  // Each fruit has its own icon: its emoji, or a drawing (quickIcons.js) for
+  // a fruit with none — or whose emoji another fruit already uses.
   { id: 'fruits', icon: '🍎', en: 'Fruits', ar: 'الفواكه', items: [
-    ['bananas', 'Bananas', 'موز'], ['apples', 'Apples', 'تفاح'], ['oranges', 'Oranges', 'برتقال'],
-    ['mandarins', 'Mandarins', 'يوسفي'], ['grapes', 'Grapes', 'عنب'], ['watermelon', 'Watermelon', 'بطيخ'],
-    ['melon', 'Melon', 'شمام'], ['strawberries', 'Strawberries', 'فراولة'], ['mangoes', 'Mangoes', 'مانجو'],
-    ['pomegranates', 'Pomegranates', 'رمان'], ['pears', 'Pears', 'كمثرى'], ['peaches', 'Peaches', 'خوخ'],
-    ['apricots', 'Apricots', 'مشمش'], ['plums', 'Plums', 'برقوق'], ['kiwi', 'Kiwi', 'كيوي'],
-    ['pineapple', 'Pineapple', 'أناناس'], ['guava', 'Guava', 'جوافة'], ['figs', 'Figs', 'تين'],
-    ['cherries', 'Cherries', 'كرز'], ['avocado', 'Avocado', 'أفوكادو'], ['rutab', 'Rutab (fresh dates)', 'رطب'],
+    ['bananas', 'Bananas', 'موز', '🍌'], ['apples', 'Apples', 'تفاح', '🍎'], ['oranges', 'Oranges', 'برتقال', '🍊'],
+    ['mandarins', 'Mandarins', 'يوسفي', 'svg:mandarin'], ['grapes', 'Grapes', 'عنب', '🍇'],
+    ['watermelon', 'Watermelon', 'بطيخ', '🍉'], ['melon', 'Melon', 'شمام', '🍈'],
+    ['strawberries', 'Strawberries', 'فراولة', '🍓'], ['mangoes', 'Mangoes', 'مانجو', '🥭'],
+    ['pomegranates', 'Pomegranates', 'رمان', 'svg:pomegranate'], ['pears', 'Pears', 'كمثرى', '🍐'],
+    ['peaches', 'Peaches', 'خوخ', '🍑'], ['apricots', 'Apricots', 'مشمش', 'svg:apricot'],
+    ['plums', 'Plums', 'برقوق', 'svg:plum'], ['kiwi', 'Kiwi', 'كيوي', '🥝'], ['pineapple', 'Pineapple', 'أناناس', '🍍'],
+    ['guava', 'Guava', 'جوافة', 'svg:guava'], ['figs', 'Figs', 'تين', 'svg:fig'], ['cherries', 'Cherries', 'كرز', '🍒'],
+    ['avocado', 'Avocado', 'أفوكادو', '🥑'], ['rutab', 'Rutab (fresh dates)', 'رطب', 'svg:rutab'],
   ] },
   { id: 'dairy-eggs', icon: '🥛', en: 'Dairy & Eggs', ar: 'الألبان والبيض', items: [
     ['fresh-milk', 'Fresh milk', 'حليب طازج'], ['long-life-milk', 'Long-life milk', 'حليب طويل الأجل'],
@@ -76,6 +80,11 @@ export const QUICK_DEPARTMENTS = [
     ['bleach', 'Bleach', 'مبيض'], ['floor-cleaner', 'Floor cleaner', 'منظف أرضيات'],
     ['trash-bags', 'Trash bags', 'أكياس قمامة'], ['aluminium-foil', 'Aluminium foil', 'ورق قصدير'],
   ] },
-].map((d) => ({ ...d, items: d.items.map(([id, en, ar]) => ({ id, en, ar, icon: d.icon })) }));
+// An item without its own icon shows its department's; `ownIcon` marks those
+// that have one (the Fruits chips show it).
+].map((d) => ({
+  ...d,
+  items: d.items.map(([id, en, ar, icon]) => ({ id, en, ar, icon: icon || d.icon, ownIcon: Boolean(icon) })),
+}));
 
 export const QUICK_ITEMS = QUICK_DEPARTMENTS.flatMap((d) => d.items);
