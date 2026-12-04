@@ -6,7 +6,9 @@ site (myviva.com/ksa/promotions/, a PDF) on the owner's PC by Haiku
 Each page is boxed, cut into crops, and each crop is read again; an offer
 stands only when the two readings agree. The engine publishes the flyer as
 an images brochure with tap boxes and offers (`/flyers/reader/*`,
-`collectors/pcFlyer.js`). Engine `7c7f462` = Worker `39e10ce2` (rollback
+`collectors/pcFlyer.js`); its tap boxes open the same product card as every
+other flyer. Engine `1a1db73` = Worker `470eaee9` (rollback `39e10ce2`; before that
+`7c7f462` = `39e10ce2`, rollback
 `7893fa72`); app: VIVA in `ENGINE_STORES` with its logo.
 
 2026-12-04 Mini marts = OFFERS ONLY (HISTORY §69 addendum 12). Owner: "do

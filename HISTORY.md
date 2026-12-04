@@ -7942,3 +7942,12 @@ The first scheduled flyer check (09:27 UTC) ran before the deploy and got
 is now stamped when a run starts, and that first flyer was read with
 `node reader.mjs --once --flyers`.
 
+Owner, the same day: "the flyer should be identical to the rest of the
+flyers .. it should be clickable with a card that follow the same rules".
+It was built that way (pages, tap boxes, offers linked to their boxes), but
+`/brochures/hotspots` found a flyer's offers only through D4D's leaflet URL.
+VIVA's flyer is a PDF, so its boxes would have come with no products, and the
+viewer leaves such a box untappable. The route now also looks the flyer up by
+the PDF's file name, the id its offers are stored under. Engine `1a1db73` =
+Worker `470eaee9` (rollback `39e10ce2`): 124 of 124 VIVA spots open their product.
+
