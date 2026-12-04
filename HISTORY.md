@@ -7560,6 +7560,50 @@ reverses the 2026-11-05 "no categorization"; the cards stay as they are.
   bench had wrong; boxed caramel popcorn went to food. Nothing was changed
   by hand.
 
+**Addendum 12, 2026-12-04: VIVA, a "flyer" shop read from its Spotlight.**
+The owner sent a Snapchat link (then a QR code from a VIVA flyer, which holds
+the same link): "add it to mini mart viva with its logo".
+- **The shop.** The link, `snapchat.com/t/AefpmESn`, is dead (Snapchat
+  answers "This content was not found"). VIVA's Saudi page (myviva.com/ksa/)
+  links `myvivasaudi`: "VIVAstores Saudi", Riyadh, 13.5k followers, a public
+  business profile. Added with the owner's names VIVA / ڤيفا (the brand's own
+  spelling on its flyer). Its picture is the red VIVA logo; the tile shows it
+  once the engine has judged it at the shop's next check.
+- **Why a new style.** VIVA posts no story. Its offers are Spotlight videos,
+  one every 1–3 days, each a slideshow of 4–8 flyer pages (~3 s a page,
+  12–20 products a page, each price in a drawn box), plus unpriced brand
+  ads. Unlike مزايا التخفيض, the profile page lists them
+  (`pageProps.spotlightHighlights`, 31 videos). The owner said "Yes" to
+  reading them.
+- **Measured on 41 frames of 3 videos** (Haiku, read twice as the PC reader
+  does): the story rules kept 1 offer of ~150. The reader copies the product
+  names into "lines" but not the boxed prices, so "a price counts only when a
+  line prints it" dropped them. One product's old price is often another's
+  price (Mersin 4.99 was 9.99, Sadia griller 9.99), and many products share a
+  price, which the story rules merge.
+- **The flyer rules** (`style: 'flyer'`, engine `220f674`):
+  - its Spotlight videos of the last week are queued with its story;
+  - every allowed frame (≤15) is cut at 540×960, the video's own size. At
+    480 px "Milba" read "Milka", "Mersin" "Merlin";
+  - an offer stands when both copies of a frame list it with the same name
+    and price (no "only one at that price" pairing: it put the waffles' name
+    on the fries' 5.99), in at least two frames;
+  - an old price drops only its own product's twin;
+  - a name shows the words both copies wrote;
+  - the snaps wait for the PC reader, which reads 8 frames a call (11 frames
+    = 20.6k answer tokens); Mistral never reads them;
+  - offers end on the flyer's printed last day ("4 - 5 Dec 2026") when two
+    texts print it, else a week after posting as before.
+  Result on the bench: 110 offers from the two priced videos, 0 from the
+  ad; page 1 18/18, page 2 13 of 14 at 540 px.
+- **Known limits.** The cards show the whole flyer page the price was read
+  from (product crops are built for a presenter's video only). A page shown
+  in only one frame leaves nothing. Brand names can still be misread.
+- Shipped: engine `220f674` = Worker `7893fa72` (rollback `b056c491`), no
+  migration (the style column exists since addendum 10).
+- Live (2026-12-04 09:02 UTC): the PC reader read VIVA's 4 Spotlight videos of
+  the week: 56 frames, 117 offers, 14 calls.
+
 ## 70. Ops console revision (2026-11-12)
 
 Owner: "revise the engine ops .. find mistakes / error .. fix them .. study
@@ -7812,3 +7856,71 @@ estimate gives 268 (close to the 260 pruned); the 127 extra keepers hold
 pruned — their price exists only on the page, so keeping them is right.
 The import's `inserted` (2,538,058) and the prune's `archived` count include
 the FTS trigger's writes; they are not row counts.
+
+## 74. VIVA: a store whose flyer is read from its own website (2026-12-04)
+
+Owner: "Add the viva flyer to the app as a new shop since it is not going to
+use the d4d pipeline we should extract its flyer from its Saudi site .. cut
+the flyer into crops and let haiku read it .. If the offers already in the
+flyer .. we should not extract them again".
+
+**The source.** VIVA is on no aggregator. `myviva.com/ksa/promotions/` shows
+its weekly flyer in a dFlip flipbook. The PDF is in the page script
+(`window.option_df_<id> = {…"source":"…/WK492026_KSA_LEAFLET_BSD_A4_8PP_Final.pdf"…}`),
+and the file name changes every week. Week 49 ("2 - 8 Dec 2026") has 8 A4
+pages, each one picture (1613×2281) with no text layer. The site is behind
+Cloudflare's bot check, so the Worker never fetches it.
+
+**How it is read (engine `7c7f462`).** On the owner's PC, after the Mini
+marts reader's rounds and at most once an hour, `pc-reader/flyer.mjs` does
+the following:
+- finds the PDF with the provider's resolver (`src/providers/viva.js`);
+- asks the engine whether that flyer is read already (a flyer is read once,
+  and a stopped run resumes at the next page);
+- renders the pages with PyMuPDF;
+- reads each page with Haiku:
+  1. Haiku lists every offer on the page with a rough box;
+  2. it boxes each offer again inside a zoomed piece of the page around it.
+     A page-wide box is off by 15–25 px, which cut the price line off small
+     second products such as Beef Mince and Blueberry;
+  3. each crop is read again on its own, with no hint. An offer stands only
+     when the crop shows the price, count and name the page reading gave.
+     Otherwise its wider piece is read, and then nothing is kept: missing,
+     never wrong. Old prices are kept only when both readings give the same
+     one.
+
+The PC then posts each page and "done". The engine writes the flyer's
+package under R2 `flyers/pc/` and ingests VIVA at once:
+- an images brochure with its pages and tap boxes;
+- one offer row per crop: the price comes from the two agreeing readings, and
+  the crop is served publicly as the offer's picture;
+- Stage-1 Vision then reads the crop like any D4D crop. Inside the Worker
+  the crops are read from the bucket (`ownAssets.js`); a Worker cannot fetch
+  its own URL.
+
+With no valid flyer read, VIVA shows its promotions page as a link. Rules:
+`src/pcFlyer.js`. Tests: `src/pcFlyer.test.mjs`.
+
+**Measured on week 49:**
+- 128 offers found and 123 kept (96%);
+- the printed dates were read from every page;
+- 50 Haiku calls, ~9 min with two pages at once, ~$0.09 list-equivalent.
+
+The 5 left out were offers whose crop never showed the same price under
+that name.
+
+**Not extracted again.** VIVA's Snapchat (Mini marts `myvivasaudi`, §69
+addendum 12) shows the same flyers' pages. A Mini marts offer that the
+website flyer already has is not saved; "the same" means the same price,
+the same count, and a name match of at least 0.5 (Jaccard). Publishing a
+website flyer also retires the same deals saved earlier. The weekend flyer
+(4–5 Dec) and older weeks are only on Snapchat, so those still come through
+Mini marts.
+
+**Known limits.**
+- A two-product panel can give a crop that shows both products. Stage-1
+  Vision's second read (told the price) settles one with two prices. One
+  with two products at the same price (Cherry / Blueberry 7.99) can still
+  get the other's name.
+- Crops under `flyers/pc/` are not pruned yet (~6 MB a week).
+

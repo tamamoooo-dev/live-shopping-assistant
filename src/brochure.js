@@ -43,6 +43,10 @@ export const ENGINE_STORES = [
   { id: 'prime', label: 'Prime', color: '#e11d48', search: null },
   { id: 'alwafa', label: 'Hyper Al Wafa', color: '#9333ea', search: null },
   { id: 'aljazera', label: 'AlJazera', color: '#b45309', search: null },
+  // VIVA (2026-12-04): not on D4D — its weekly flyer is read from its own
+  // Saudi site on the owner's PC (engine src/pcFlyer.js), with tap boxes and
+  // offers like every other store.
+  { id: 'viva', label: 'VIVA', color: '#d7141a', search: null },
   // Manuel was RETIRED (2026-07-03): dead on D4D since Sep 2025 with no
   // official offers page — an uncurrentable store is removed, never shown
   // stale (milestone rule). Its engine history rows remain in D1.

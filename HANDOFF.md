@@ -1,5 +1,22 @@
 # Super Search — Project Handoff
 
+2026-12-04 VIVA store (HISTORY §74): VIVA's weekly flyer is read from its own
+site (myviva.com/ksa/promotions/, a PDF) on the owner's PC by Haiku
+(`pc-reader/flyer.mjs`, run by the Mini marts reader at most once an hour).
+Each page is boxed, cut into crops, and each crop is read again; an offer
+stands only when the two readings agree. The engine publishes the flyer as
+an images brochure with tap boxes and offers (`/flyers/reader/*`,
+`collectors/pcFlyer.js`). VIVA's Snapchat Mini marts offers already in that
+flyer are not saved again. Engine `7c7f462` (pushed); app: VIVA in
+`ENGINE_STORES` with its logo.
+
+2026-12-04 Mini marts (HISTORY §69 addendum 12): VIVA / ڤيفا
+(`myvivasaudi`) added as the first `flyer` shop. It posts no story; its
+Spotlight videos of flyer pages are read instead, only by the PC reader, with
+the flyer rules (both copies and two frames agree on name and price; offers
+end on the flyer's printed last day). Engine `220f674` = Worker `7893fa72`
+(rollback `b056c491`).
+
 2026-11-15 Browse, second pass (HISTORY §72): the More department answers
 again (its listing bound 175 parameters, D1 refuses over 100); a fresh aisle
 guessed from a word in the name is now challenged, so a strawberry toothpaste
