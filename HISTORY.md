@@ -7603,6 +7603,13 @@ the same link): "add it to mini mart viva with its logo".
   migration (the style column exists since addendum 10).
 - Live (2026-12-04 09:02 UTC): the PC reader read VIVA's 4 Spotlight videos of
   the week: 56 frames, 117 offers, 14 calls.
+- **Removed the same day.** Each card showed a whole flyer page. Owner: "do
+  not repost a flyer in mini mart .. mini mart is for offers not flyers".
+  VIVA's style was set to none, then the shop was removed
+  (`DELETE /minimarts/shops?username=myvivasaudi`, soft). Its 50 live cards
+  left the page at once. VIVA is now only a Brochures store (§74). The rule
+  stands: a Mini marts shop never gets the `flyer` style, and a flyer page is
+  never a Mini marts card. The style's code is still in the engine, unused.
 
 ## 70. Ops console revision (2026-11-12)
 
@@ -7923,4 +7930,15 @@ Mini marts.
   with two products at the same price (Cherry / Blueberry 7.99) can still
   get the other's name.
 - Crops under `flyers/pc/` are not pruned yet (~6 MB a week).
+
+**Addendum 1, 2026-12-04: Brochures only.** VIVA's Mini marts shop showed
+whole flyer pages as cards and was removed the same day (§69 addendum 12;
+owner: "mini mart is for offers not flyers"). VIVA is now in the app only as
+its own store under Brochures, like the D4D stores. "Not extracted again"
+above has nothing to do while the shop is removed.
+
+The first scheduled flyer check (09:27 UTC) ran before the deploy and got
+404. It still stamped the hourly check, so the next run skipped. The check
+is now stamped when a run starts, and that first flyer was read with
+`node reader.mjs --once --flyers`.
 
