@@ -8103,4 +8103,10 @@ rollback `1f222570`):
 - The connector answers 502 at times for Danube and Amazon; rounds retry
   those stores.
 - Store names stay in English in the Arabic UI, as everywhere in the app.
-- Push waits for the `VAPID_PRIVATE_JWK` secret.
+- Push waited for the `VAPID_PRIVATE_JWK` secret. It was set on
+  2026-12-08 at the owner's "Yes": a new P-256 key, checked first against the
+  engine's own `push.js` (a valid ES256 signature, the 65-byte public key,
+  the push service as `aud`, `exp` 12 h, the public app URL as `sub`, no
+  body). Engine version `ec52e3eb` (`3e01a44` plus the key) serves the
+  matching key at `/price-alerts/push-key`. `/price-alerts/ops` reports
+  push on, and the live Alerts tab shows "Tell me on this device".

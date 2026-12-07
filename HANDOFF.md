@@ -14,8 +14,15 @@ Alerts tab, rebuilt from scratch after an audit of v4's gaps:
   never touched.
 - ⚠️ Never re-run `migrate-2026-12-07-price-alert.sql`: it would bring back,
   from v4's table, watches deleted in v5.
-- **Push:** needs the `VAPID_PRIVATE_JWK` secret. Until it is set, the
-  "Tell me on this device" button stays hidden.
+- **Push:** ON since 2026-12-08. The `VAPID_PRIVATE_JWK` secret is set:
+  engine version `ec52e3eb` is `3e01a44` plus the key. A copy of the key
+  is in the owner's git-ignored `brochure-engine/.vapid.secret`; a new key
+  would cut off every subscribed device. Rolling back to `b20eeb42` or
+  earlier also turns push off.
+- **iPhone:** push works only with the app opened from the Home Screen.
+- **Watches belong to a browser:** a device is told only about its own
+  browser's watches. "Link another device" with "Bring this device's
+  watches" gathers them in one place.
 
 2026-12-07 Mini marts read Snapchat's new profile page (HISTORY §69
 addendum 13). From 2026-12-04 ~18:30 UTC every shop check said "no page
@@ -526,7 +533,8 @@ identities unseen >365 days are pruned with their points.
   - every job holds a D1 lease, and SELF children carry `X-Ingest-Secret`.
 - **Profiles:** every route is profile-scoped. A 6-character link code (10
   min, single use) joins a second device.
-- **Web Push:** opt-in and payload-free; needs `VAPID_PRIVATE_JWK`.
+- **Web Push:** opt-in and payload-free. The `VAPID_PRIVATE_JWK` secret
+  has been set since 2026-12-08.
 - **Lulu/Carrefour:** a browser check on request (`/watches/observe` forwards
   to `/price-alerts/observe`).
 - ⚠️ **Never weaken:** a re-ask is never a second chance at a yes. A conflict
