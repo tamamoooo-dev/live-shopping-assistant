@@ -7611,6 +7611,46 @@ the same link): "add it to mini mart viva with its logo".
   stands: a Mini marts shop never gets the `flyer` style, and a flyer page is
   never a Mini marts card. The style's code is still in the engine, unused.
 
+**Addendum 13, 2026-12-07: Snapchat's new profile page.** Owner: "it seems
+like the minimarket update jammed .. find the root cause and fix".
+- **What happened.** No offer after 2026-12-04 18:28 UTC. The PC reader ran
+  every 15 min as it should, but the queue was empty: every shop check since
+  ~18:30 UTC that day said "no page data (HTTP 200)". Snapchat had moved its
+  profile pages. `snapchat.com/add/<user>` answers 308 → `/@<user>`, a Next.js
+  App Router page with no `__NEXT_DATA__`. Not a block: the page is the
+  same for every browser, only built differently.
+- **Where the story is now.** In the strings the page pushes with
+  `self.__next_f.push([1,"…"])` (React flight rows):
+  - ProfileView's props `{ username, variant, publicProfile }`;
+    `publicProfile` has the title, address, picture and `activeStory`
+    (`lastSnapId`, `snapCount`, `postedAtMs`);
+  - the story = the `playback` (kind `story`) whose items hold `lastSnapId`;
+    items `{ kind: image | video, id, src, posterSrc? }`, a video's `src`
+    being its mp4. The other story playbacks are saved Highlights, never
+    read (as before);
+  - snap ids are the same as on the old page, so nothing already read is
+    queued again;
+  - an item has no time, but its id ends in two millisecond stamps; the
+    second, rounded down to the second, equalled the old `timestampInSec`
+    on the 3 stored offers checked;
+  - text rows (`T<hex length>,…`) have no line end after them, so the rows
+    are read by byte length: split on lines, mazaya.t's profile row stuck to
+    a picture row;
+  - mazaya.t comes as "public" with no profile data (Snapchat's simplified
+    view): no story, as the old page said; another variant without profile
+    data = a personal account (`not_public`); none = not found.
+- **Cut pages.** Snapchat sometimes ends this page before the story arrives
+  (seen from the PC once in ~10 fetches, from the Worker 3 times in its
+  first 6, then whole). A page that names a story but does not carry it is
+  an `error`: the shop is checked again in 30 min, and a story lasts 24 h.
+- Shipped: engine `a305928` = Worker `82833acd` (rollback `470eaee9`), no
+  migration; the profile is fetched from `/@<user>`. 128 test files passed.
+- Live (2026-12-07 03:19 UTC): all five shops `ok`; t.sshoco 163 snaps,
+  bshaaral 52, sweet-st 14 queued; the reader's first runs read 21 snaps,
+  0 failures, 5 new offers. Snaps posted between 2026-12-04 ~18:00 and the
+  oldest snap still on each story (~2026-12-06 10:00 for t.sshoco and
+  bshaaral) are gone and cannot be read.
+
 ## 70. Ops console revision (2026-11-12)
 
 Owner: "revise the engine ops .. find mistakes / error .. fix them .. study

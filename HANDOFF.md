@@ -1,5 +1,14 @@
 # Super Search — Project Handoff
 
+2026-12-07 Mini marts read Snapchat's new profile page (HISTORY §69
+addendum 13). From 2026-12-04 ~18:30 UTC every shop check said "no page
+data (HTTP 200)": Snapchat moved profiles to `/@<user>`, a page with no
+`__NEXT_DATA__`, so no snap reached the PC reader (which kept running on an
+empty queue). `parseProfilePage` now reads the page's React flight rows too.
+Engine `a305928` = Worker `82833acd` (rollback `470eaee9`). Snapchat
+sometimes cuts this page short before the story: that check is an `error`,
+tried again in 30 min.
+
 2026-12-04 VIVA store (HISTORY §74): VIVA's weekly flyer is read from its own
 site (myviva.com/ksa/promotions/, a PDF) on the owner's PC by Haiku
 (`pc-reader/flyer.mjs`, run by the Mini marts reader at most once an hour).
