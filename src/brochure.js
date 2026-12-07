@@ -503,194 +503,84 @@ export function browseOffers(params = {}) {
   return browseOffersCache.get(key);
 }
 
-// --- Price Monitoring (watches + alerts) --------------------------------------
-// The engine's Keepa-inspired monitoring: the user sets a target price on a
-// specific product (kind 'product': provider + stable product id) or a grocery
-// query (kind 'grocery': checked across ALL sources — online stores + flyer
-// offers) and the engine's 07:00/19:00 rounds write an alert when the price crosses
-// down to the target. These are thin, never-throwing clients for that API.
+// --- Price alerts (engine Price Alert v5, /price-alerts) ----------------------
+// A watch = "tell me when this exact product (brand, variant, item size) costs
+// at most my target PER ITEM, in any pack, at any store or flyer". The engine
+// indexes the stores when a watch is made, checks at 07:00/19:00 Riyadh, reads
+// new flyer offers within minutes, and keeps the answers the owner gives.
 //
-// PROFILE-SCOPED (Local Profile milestone): every call carries this browser's
-// local profile id, so each browser only ever sees — and can only ever delete —
-// its own watches and alerts. The engine enforces the scope and the per-profile
-// watch limit; this client just always sends the id.
+// PROFILE-SCOPED: every call carries this browser's profile id; the engine
+// never shows or touches another profile's watches. Thin, never-throwing
+// clients: null / { error } when the engine is unreachable.
+
+// A local preview (localhost only) may test against the staging engine:
+// localStorage 'lsa.dev.priceAlertsEngine' = https://<name>.workers.dev.
+// A deployed page always uses the production engine.
+function previewEngine() {
+  try {
+    if (!['localhost', '127.0.0.1'].includes(location.hostname)) return null;
+    const v = localStorage.getItem('lsa.dev.priceAlertsEngine');
+    return v && /^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev$/.test(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+export const PRICE_ALERTS_ENGINE = previewEngine() || ENGINE_BASE;
 
 const profileId = () => getProfile().id;
-
-export async function listWatches() {
+const paUrl = (path, params = {}) => {
+  const q = new URLSearchParams({ ...params, profile: profileId() });
+  return `${PRICE_ALERTS_ENGINE}${path}?${q}`;
+};
+async function paFetch(path, { method = 'GET', params = {}, body = null } = {}) {
   try {
-    const r = await fetch(`${ENGINE_BASE}/watches?profile=${encodeURIComponent(profileId())}`);
-    if (!r.ok) return null;
-    const j = await r.json();
-    return j && Array.isArray(j.watches) ? j : null;
-  } catch {
-    return null;
-  }
-}
-
-// body: { kind, query, targetPrice, label?, provider?, productId?, link?,
-// image?, sizeText? }. Returns { watch } or { error }.
-export async function createWatch(body) {
-  try {
-    const r = await fetch(`${ENGINE_BASE}/watches`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...body, profileId: profileId() }),
+    const r = await fetch(paUrl(path, params), {
+      method,
+      headers: body ? { 'Content-Type': 'application/json' } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
     });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) return { error: j.error || `HTTP ${r.status}` };
-    return j;
+    return r.ok ? j : { ...j, error: j.error || `HTTP ${r.status}`, status: r.status };
   } catch {
-    return { error: t('watch.createError') };
+    return { error: t('pa.unreachable'), status: 0 };
   }
 }
 
-export async function updateWatch(id, settings) {
+// { watches, alerts, questions, unseen, max, push } or { error }.
+export const priceAlerts = () => paFetch('/price-alerts');
+// What the dialog shows first: { item, itemLabel, pack, price, todayEach, suggested, existing }.
+export const previewPriceAlert = (body) => paFetch('/price-alerts/preview', { method: 'POST', body });
+// body: { listing, provider, targetEach, closePct?, searchExtra?, query? } → { watch } | { error, suggested? }
+export const createPriceAlert = (body) => paFetch('/price-alerts', { method: 'POST', body });
+// fields: { targetEach?, status?: 'active'|'paused', closePct?, searchExtra? }
+export const updatePriceAlert = (id, fields) => paFetch('/price-alerts', { method: 'PATCH', params: { id }, body: fields });
+export const deletePriceAlert = (id) => paFetch('/price-alerts', { method: 'DELETE', params: { id } });
+// group: match | unsure | reject → { listings, total, counts }
+export const priceAlertListings = (id, group = 'match', offset = 0) =>
+  paFetch('/price-alerts/listings', { params: { id, group, offset: String(offset) } });
+// The owner's answer: "this is it" / "not this" (final, kept by the engine).
+export const answerPriceAlert = (id, key, answer, question = null) =>
+  paFetch('/price-alerts/answer', { method: 'POST', params: { id }, body: { key, answer, question } });
+export const markPriceAlertsSeen = (ids = null) => paFetch('/price-alerts/seen', { method: 'POST', body: { ids } });
+export const hidePriceAlert = (eventId) => paFetch('/price-alerts/hide', { method: 'POST', params: { event: eventId } });
+export const checkPriceAlert = (id) => paFetch('/price-alerts/check', { method: 'POST', params: { id } });
+// Web Push (opt-in, payload-free): the engine's public key, then the subscription.
+export const priceAlertPushKey = () => paFetch('/price-alerts/push-key');
+export const subscribePriceAlerts = (subscription) => paFetch('/price-alerts/push', { method: 'POST', body: { subscription } });
+export const unsubscribePriceAlerts = (endpoint) => paFetch('/price-alerts/push', { method: 'DELETE', body: { endpoint } });
+// Linking another device: this device makes a code; the other enters it.
+export const priceAlertLinkCode = () => paFetch('/price-alerts/link', { method: 'POST' });
+export async function joinPriceAlertLink(code, move) {
   try {
-    const r = await fetch(
-      `${ENGINE_BASE}/watches?id=${encodeURIComponent(id)}&profile=${encodeURIComponent(profileId())}`,
-      {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(settings),
-      },
-    );
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) return { error: j.error || `HTTP ${r.status}` };
-    return { watch: j.watch };
-  } catch {
-    return { error: t('watch.updateError') };
-  }
-}
-
-// The products this watch could be, for the confirmation picker. Only ever
-// called for a watch the engine put in 'needs-confirmation'.
-export async function watchCandidates(id) {
-  try {
-    const r = await fetch(
-      `${ENGINE_BASE}/watches/candidates?id=${encodeURIComponent(id)}&profile=${encodeURIComponent(profileId())}`,
-    );
-    const j = await r.json().catch(() => ({}));
-    return r.ok && Array.isArray(j.candidates)
-      ? { version: j.version || null, reason: j.reason || null, candidates: j.candidates }
-      : { version: null, reason: null, candidates: [] };
-  } catch {
-    return { version: null, reason: null, candidates: [] };
-  }
-}
-
-// "Why is this watch quiet?" — the real retrieval and the real identity
-// decision, per candidate. Read-only; the engine writes nothing.
-export async function diagnoseWatch(id) {
-  try {
-    const r = await fetch(
-      `${ENGINE_BASE}/watches/diagnose?id=${encodeURIComponent(id)}&profile=${encodeURIComponent(profileId())}`,
-    );
-    const j = await r.json().catch(() => ({}));
-    return r.ok ? j : null;
-  } catch {
-    return null;
-  }
-}
-
-// The user's answer: bind this watch to that product. Reuses the PATCH route.
-export const confirmWatchProduct = (id, registryProductId, candidateVersion) =>
-  updateWatch(id, { registryProductId, candidateVersion });
-
-export const confirmWatchSource = (id, sourceProvider, sourceProductId, candidateVersion) =>
-  updateWatch(id, { sourceProvider, sourceProductId, candidateVersion });
-
-export const declineWatchCandidates = (id, candidateVersion) =>
-  updateWatch(id, { confirmationAction: 'none', candidateVersion });
-
-export async function repairWatch(id) {
-  try {
-    const r = await fetch(
-      `${ENGINE_BASE}/watches/repair?id=${encodeURIComponent(id)}&profile=${encodeURIComponent(profileId())}`,
-      { method: 'POST' },
-    );
+    const r = await fetch(`${PRICE_ALERTS_ENGINE}/price-alerts/link/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ profileId: profileId(), code, move: Boolean(move) }),
+    });
     const j = await r.json().catch(() => ({}));
     return r.ok ? j : { error: j.error || `HTTP ${r.status}` };
   } catch {
-    return { error: t('watch.updateError') };
-  }
-}
-
-export async function refreshWatch(id) {
-  try {
-    const r = await fetch(
-      `${ENGINE_BASE}/watches/refresh?id=${encodeURIComponent(id)}&profile=${encodeURIComponent(profileId())}`,
-      { method: 'POST' },
-    );
-    const j = await r.json().catch(() => ({}));
-    return r.ok ? j : { error: j.error || `HTTP ${r.status}` };
-  } catch {
-    return { error: t('watch.updateError') };
-  }
-}
-
-// Value Watch: the listing index — the value contract, the last pass per
-// store and every listing the stores returned, with its verdict.
-export async function watchListings(id) {
-  try {
-    const r = await fetch(
-      `${ENGINE_BASE}/watches/listings?id=${encodeURIComponent(id)}&profile=${encodeURIComponent(profileId())}`,
-    );
-    const j = await r.json().catch(() => ({}));
-    return r.ok && Array.isArray(j.listings) ? j : null;
-  } catch {
-    return null;
-  }
-}
-
-// The owner's answer about one listing ('match' | 'reject'), or the size per
-// item when the stores list several ({ item: { value, unit } }). The engine
-// keeps the answer over its own checker and re-indexes the watch.
-export async function answerWatchListing(id, answer) {
-  try {
-    const r = await fetch(
-      `${ENGINE_BASE}/watches/listings?id=${encodeURIComponent(id)}&profile=${encodeURIComponent(profileId())}`,
-      {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(answer),
-      },
-    );
-    const j = await r.json().catch(() => ({}));
-    return r.ok ? j : { error: j.error || `HTTP ${r.status}` };
-  } catch {
-    return { error: t('watch.updateError') };
-  }
-}
-
-export async function deleteWatch(id) {
-  try {
-    const r = await fetch(
-      `${ENGINE_BASE}/watches?id=${encodeURIComponent(id)}&profile=${encodeURIComponent(profileId())}`,
-      { method: 'DELETE' },
-    );
-    return r.ok;
-  } catch {
-    return false;
-  }
-}
-
-export async function listAlerts(limit = 50) {
-  try {
-    const r = await fetch(`${ENGINE_BASE}/alerts?limit=${limit}&profile=${encodeURIComponent(profileId())}`);
-    if (!r.ok) return null;
-    const j = await r.json();
-    return j && Array.isArray(j.alerts) ? j : null;
-  } catch {
-    return null;
-  }
-}
-
-export async function markAlertsSeen() {
-  try {
-    await fetch(`${ENGINE_BASE}/alerts/seen?profile=${encodeURIComponent(profileId())}`, { method: 'POST' });
-  } catch {
-    /* best-effort */
+    return { error: t('pa.unreachable') };
   }
 }
 

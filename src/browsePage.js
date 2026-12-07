@@ -26,7 +26,7 @@ import {
 import {
   ONLINE_STORES, BEST_EFFORT_ONLINE_STORES, rankOnlineResults,
 } from './onlineStores.js';
-import { openWatchDialog } from './alertsPage.v2.js';
+import { openFlyerWatch } from './priceAlerts.js';
 import { historyQuery } from './viewer/insights.js';
 import { t, getLang } from './i18n.js';
 
@@ -131,28 +131,7 @@ function browseCard(offer) {
   bell.setAttribute('aria-label', t('market.watchAria', { name }));
   bell.addEventListener('click', (e) => {
     e.stopPropagation();
-    openWatchDialog({
-      kind: 'grocery',
-      provider: offer.store,
-      productId: offer.id,
-      registryProductId: offer.productId || null,
-      query: historyQuery(offer) || name,
-      label: name,
-      sizeText: `${offer.name || ''} ${offer.nameAr || ''}`,
-      suggestedPrice: offer.price,
-      currentPrice: offer.price,
-      link: null,
-      image: offer.imageUrl || null,
-      listing: {
-        id: offer.id,
-        provider: offer.store,
-        name: offer.name || name,
-        nameAr: offer.nameAr || null,
-        image: offer.imageUrl || null,
-        link: offer.sourceUrl || null,
-        registryProductId: offer.productId || null,
-      },
-    });
+    openFlyerWatch(offer, name);
   });
 
   // Add to Cart — the same one-tap gesture search cards have.

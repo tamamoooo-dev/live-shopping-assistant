@@ -9,12 +9,12 @@ import { saleCompact, sizeOptionsPresentation } from '../salePresentation.js';
 //   hero crop (self-hosted, cropFromPage) · bilingual name · price/was/−%
 //   package size + per-unit price (match.js) · validity · intelligence lines +
 //   price-history block (insights.js over /prices) · Add to Cart · Watch
-//   (alertsPage dialog → engine watches) · similar-offers strip (/offers).
+//   (priceAlerts dialog → engine price alerts) · similar-offers strip (/offers).
 //   "Available elsewhere" comparison lands in Phase 4 via renderCompare.
 
 import { searchOffers, storeLabel, storeColor, cleanOfferName, pricesForQuery, valueLinesForQuery } from '../brochure.js';
 import { addToCart, inCart } from '../cart.js';
-import { openWatchDialog } from '../alertsPage.v2.js';
+import { openFlyerWatch } from '../priceAlerts.js';
 import { productFamily, productType } from '../match.js';
 import { buildInsights, historyQuery, offerSize, fmtMoney } from './insights.js';
 import { structureOfferName } from './productName.js';
@@ -548,16 +548,7 @@ export function createSheet(host, ctx) {
         `#/brochures?brochure=${encodeURIComponent(ctx.brochure.id)}` +
         `&page=${encodeURIComponent(ctx.currentSourceIndex())}` +
         `&offer=${encodeURIComponent(offer.offerId || offer.id)}`;
-      openWatchDialog({
-        kind: 'grocery',
-        query: seed || title,
-        label: title,
-        sizeText: `${offer.name || ''} ${offer.nameAr || ''}`,
-        suggestedPrice: offer.price,
-        currentPrice: offer.price,
-        link: localBrochureLink,
-        image: offer.imageUrl || entry.cropUrl || null,
-      });
+      openFlyerWatch(offer, title, { link: localBrochureLink, image: offer.imageUrl || entry.cropUrl || null });
     });
 
     /* Similar — scroll to the strip (opens full height so it's visible). */

@@ -20,7 +20,7 @@ import { refreshMinimartsBadge } from './minimartsSection.js';
 import { initBrowsePage } from './browsePage.js?v=20260924.2';
 import { flyerListing } from './compare.js';
 import { createMarketplace } from './marketplace.js?v=20260924.2';
-import { initAlertsPage, refreshAlertsBadge } from './alertsPage.v2.js?v=20260825.7';
+import { initAlertsPage, refreshAlertsBadge } from './priceAlerts.js';
 import { initCartPage } from './cartPage.js?v=20260924.2';
 import { cartCount, CART_EVENT } from './cart.js';
 import { t, tn, applyI18n, initLangSwitch } from './i18n.js';

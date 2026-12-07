@@ -27,7 +27,7 @@ import { localLandingForOffer, storeLabel } from './brochure.js';
 import { unitPrice, eachPriceLabel, productFamily, productType, queryFamily, freshProduceIntent, isProcessedProduce, producePresence, normalizeText, parseSize, matchStage, offerMatchItem, queryTokens, stageBand } from './match.js';
 import { featuredScore, featuredContext, recordChoice, isPrimaryPriceTier } from './featured.js';
 import { unitPriceLabel } from './compare.js';
-import { openWatchDialog } from './alertsPage.v2.js';
+import { openWatchDialog, openFlyerWatch } from './priceAlerts.js';
 import { addToCart } from './cart.js';
 import { t, tn, getLang } from './i18n.js';
 import { RELAY_STORES, openRelayDialog, relayNote } from './browserRelay.js';
@@ -791,38 +791,7 @@ function onlineCard(store, item, up) {
     bell.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      openWatchDialog(
-        exact
-          ? {
-              kind: 'product',
-              provider: store.id,
-              productId: String(item.id),
-              query: watchQueryFor(item),
-              label: item.name,
-              suggestedPrice: item.price,
-              currentPrice: item.price,
-              link: item.link,
-              image: item.image,
-              brand: item.brand,
-              listing,
-            }
-          : {
-              kind: 'grocery',
-              provider: store.id,
-              productId: String(item.id),
-              query: watchQueryFor(item),
-              label: item.name,
-              // Reference size for the engine's size gate — name usually carries
-              // it (e.g. "…1kg"); fold in the explicit size field when present.
-              sizeText: [item.name, item.size].filter(Boolean).join(' '),
-              suggestedPrice: item.price,
-              currentPrice: item.price,
-              link: item.link,
-              image: item.image,
-              brand: item.brand,
-              listing,
-            },
-      );
+      openWatchDialog({ provider: store.id, query: watchQueryFor(item), listing });
     });
     actions.push(bell);
     // Add to Cart: one tap puts THIS product on the local shopping list (same
@@ -869,7 +838,17 @@ function flyerCard(listing, up) {
   const displayName = listing.name;
   card.title = t('market.flyerCardTitle', { name: displayName });
 
-  card.appendChild(cardTop(offer, [cartButton(displayName, flyerCartEntry(offer))]));
+  // Watch bell: the flyer offer itself is the watched product's anchor.
+  const bell = el('button', 'card-watch', '🔔');
+  bell.type = 'button';
+  bell.title = t('market.watchCross');
+  bell.setAttribute('aria-label', t('market.watchAria', { name: displayName }));
+  bell.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    openFlyerWatch(offer, displayName);
+  });
+  card.appendChild(cardTop(offer, [bell, cartButton(displayName, flyerCartEntry(offer))]));
   card.appendChild(cardImage(offer.imageUrl, displayName));
   card.appendChild(flyerCardBody(offer, displayName, { brand: listing.brand, up }));
 

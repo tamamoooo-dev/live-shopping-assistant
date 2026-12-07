@@ -104,3 +104,18 @@ export function profileSet(name, value) {
     /* quota/private mode — personalization silently off */
   }
 }
+
+// Linking a second device to the price alerts (priceAlerts.js): this browser
+// takes the other device's profile id, so both see the same watches. Only a
+// well-formed id is taken; everything else stays as it was.
+export function adoptProfileId(id) {
+  if (typeof id !== 'string' || !/^[A-Za-z0-9-]{8,64}$/.test(id)) return false;
+  const p = { ...getProfile(), id, linkedAt: new Date().toISOString() };
+  try {
+    if (storage) storage.setItem(PROFILE_KEY, JSON.stringify(p));
+  } catch {
+    /* private mode — linked for this session only */
+  }
+  cached = p;
+  return true;
+}
