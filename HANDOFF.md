@@ -1,5 +1,22 @@
 # Super Search — Project Handoff
 
+2026-12-08 Price Alert v5 (HISTORY §75) replaced Value Watch v4 on the
+Alerts tab, rebuilt from scratch after an audit of v4's gaps:
+- **What v4 got wrong:** deals lost in the "Not decided" pile; no way to tell
+  the owner; a new watch alerted on itself; verdicts lost on flyer
+  re-renders; no ending; dangerous tab actions.
+- **Design:** `brochure-engine/PRICE-ALERT.md`, the authority. Its §6.1 and
+  §7.5 changed on 2026-12-08: questions only for listings that name the
+  brand, the target bounds "too low", and questions end by themselves.
+- **Live:** engine `3e01a44` = Worker `b20eeb42`, app `4e2c35e`.
+- **Rollback:** Worker `1f222570` = `c0e20c5`, v5 before the question fix.
+  Full return to v4: Worker `82833acd` + app `b2b8581`. v4's tables were
+  never touched.
+- ⚠️ Never re-run `migrate-2026-12-07-price-alert.sql`: it would bring back,
+  from v4's table, watches deleted in v5.
+- **Push:** needs the `VAPID_PRIVATE_JWK` secret. Until it is set, the
+  "Tell me on this device" button stays hidden.
+
 2026-12-07 Mini marts read Snapchat's new profile page (HISTORY §69
 addendum 13). From 2026-12-04 ~18:30 UTC every shop check said "no page
 data (HTTP 200)": Snapchat moved profiles to `/@<user>`, a page with no
@@ -61,7 +78,8 @@ one provider at the top with a tile per shop; tapping a shop shows its offer
 cards, each with the picture its price came from. Ads (no printed price)
 leave nothing; a deal posted again on a later day stays one offer.
 
-2026-11-03 Value Watch (price monitoring v4, HISTORY §65): a watch is now
+2026-11-03 Value Watch (price monitoring v4, HISTORY §65; retired by Price
+Alert v5 on 2026-12-07): a watch is now
 THIS exact product in ANY pack at every store + flyers, compared per item,
 over a verified per-listing index (`watch_listings`). Design, measured
 results and the rules that must not be weakened:
@@ -217,9 +235,10 @@ commercial product. You type a product (Arabic or English) and get:
   **tappable products** (ClickFlyer-style): tap a product on a flyer page →
   detail sheet (crop image, price, discount, similar offers) → add to a
   **local cart** (`#/cart`, localStorage, grouped by store with totals).
-- **Price watches** (Value Watch): one exact product in any pack at every
-  store, with a target price per item, checked at 07:00/19:00 Riyadh,
-  alerting in-app (`#/alerts`) and optionally via ntfy.sh push.
+- **Price alerts** (Price Alert v5): one product in any pack at every store,
+  flyer and Mini marts shop, with a target price per item. Checked at
+  07:00/19:00 Riyadh and on each new flyer offer. Alerts show in-app
+  (`#/alerts`) and, on a device that opts in, by Web Push.
 
 Running cost: **Cloudflare Workers Paid** (the engine needs its CPU,
 subrequest and Queue limits) plus pay-per-call **Mistral** for Vision.
@@ -360,7 +379,7 @@ where they conflict with this file, *they* win — they are narrower and newer):
 | `panda` | Public JSON `api.panda.sa` (`products-v3` → `suggestions-v3`) | Emit the **VARIETY id** for result `id` + link — catalogue `product.id` 412s on the product page |
 | `tamimi` | ZopSmart JSON (`shop.tamimimarkets.com/api/layout/search`) | Stable, EN/AR |
 | `danube` | Spree JSON (`danube.sa/api/products.json`) | 3 tries on transient failures; multi-word **Arabic** queries 422 → provider falls back to the longest single token |
-| `lulu` | Akinon list JSON (`gcc.luluhypermarket.com/{en-sa\|ar-sa}/list?…&format=json`) — ⚠️ **blocked**: Lulu's firewall 403s every Worker request since at least 2026-11-03; the connector answers 403 `blocked`. Value Watch prices come via a browser check on request (§67) | SAR via pz-locale/pz-currency cookies |
+| `lulu` | Akinon list JSON (`gcc.luluhypermarket.com/{en-sa\|ar-sa}/list?…&format=json`) — ⚠️ **blocked**: Lulu's firewall 403s every Worker request since at least 2026-11-03; the connector answers 403 `blocked`. Price Alert prices come via a browser check on request (§67; `/watches/observe` forwards to `/price-alerts/observe`) | SAR via pz-locale/pz-currency cookies |
 | `amazon` | `pa-api` strategy first (skips while unconfigured) → `search-html` parse of `amazon.sa/s` | **Best-effort.** 5× retry w/ rotating UA (~80%); frontend retries once more (~99% effective). Parser splits the brand `<h2>` from the title `<h2>` (brand-led display name) — `amazon.test.mjs` locks it. Durable fix = PA-API secrets (§9) |
 | `noon` | Noon **Minutes** SSR-payload parse (`minutes.noon.com`) | Best-effort; main noon.com blocks datacenter IPs. Minutes left Next.js for **TanStack Start** (2026-08-01): the payload is now a seroval **object literal** (unquoted keys, `$R[n]=` back-refs) inside `<script id="$tsr-stream-barrier">`, never JSON — the old RSC-flight parse silently returned 0 results. `noon.test.mjs` locks it |
 | `ninja` | `public.ananinja.com/fahras/search/products` after bootstrapping a guest `DeviceToken` (~90-day JWT) from any storefront 404 | `storeId=1` = Riyadh; prices in **cents** (÷100); token cached in-isolate, refetched on 401 |
@@ -474,70 +493,65 @@ building"** instead of claiming a record. Guarded `POST
 2026-07-04: ~13.6k identities+points from 15.8k offers). Retention:
 identities unseen >365 days are pruned with their points.
 
-**Price monitoring — Value Watch** (default track `indexed_value`, 2026-11-03;
-`watchValue.js` pure, `watchIndex.js` runtime, `PRICE-WATCH.md` Part A): the
-picked listing defines ONE product (brand, line, type, variant, size per item);
-any pack at any store or flyer counts, priced per item. A background INDEX pass
-(at creation via the minute tick, then weekly) searches ≤4 queries × 7 stores
-(+ flyers) and keeps a verdict per listing in `watch_listings`
-(match/reject/pending; `verdict_by` anchor|barcode|rules|conflict|ai|ai+rules|
-user). Rounds at 07:00/19:00 judge only new listings. Rules settle first (size
-per item, settled barcodes, conflicts: brand, bundle, fat/freshness/dairy/oil,
-flavour on a plain tuna/milk-type reference); then the 14B judge, asked TWICE
-per product — a match needs both yeses, an "unsure" is kept and never re-asked.
-Only match + size-verified + in stock alerts. The owner overrules any listing
-on the Alerts page (`GET/PATCH /watches/listings`). Lulu and Carrefour can be
-added on request by a **browser check** (`watchObserve.js`, `POST
-/watches/observe`, rows `source = 'browser'`, a price standing 12 h;
-PRICE-WATCH.md "Browser checks"). ⚠️ Never let a re-ask
-become a second chance at a yes, and never ship a conflict rule without 0
-vetoes on the benchmark's true listings and twin pairs.
+**Price monitoring — Price Alert v5** (2026-12-07, `src/priceAlert/`;
+`PRICE-ALERT.md` is the authority; HISTORY §75).
+- **A watch:** ONE product (the listing the owner picked, any pack) with a
+  target price PER ITEM. It is watched at every online store, flyer and
+  Mini marts shop.
+- **Tables:** `price_alerts`, `price_alert_listings`, `price_alert_events`
+  (alerts and questions), `price_alert_runs`, `price_alert_push`,
+  `price_alert_links`, `price_alert_meta`. A listing has one verdict per
+  LISTING KEY (`on:`/`fl:`/`mm:`/`br:`), so a flyer re-render or a site move
+  reuses its verdict.
+- **Identity:** a 10-rung ladder: owner → anchor → size → barcode → other
+  product → conflict → assortment → agreement → kept → the two-vote
+  `ministral-14b-2512` judge. A match needs both votes.
+- **Value:** per item. It is refused when the size can't be read or the pack
+  reads two ways. Plausibility compares it with the median of matched values,
+  and the target bounds "too low" (§6.1).
+- **Alerts:** one "target" alert per episode, then a "lower" one for each
+  further 5% drop. A new watch or a target change SEEDS: it never alerts on
+  what was already there, until its index is complete. An alert ENDS when its
+  offer does.
+- **Questions:** asked once about an unsure listing at or below the target
+  that names the watched brand. A question ends on its own when it stops
+  applying.
+- **Schedule** (the minute tick, `priceAlert/schedule.js`):
+  - rounds at 07:00/19:00 Riyadh: one durable row per (watch, slot), ≤3
+    claimed a minute, and a retry asks only the failed stores;
+  - index passes at creation, weekly, on Check now, after a target change and
+    on resume (≤2 a minute, ≤8 passes);
+  - a flyer pass on new enriched offers (watermark on
+    `offer_enrichments.rowid`, ≤500 rows a minute);
+  - every job holds a D1 lease, and SELF children carry `X-Ingest-Secret`.
+- **Profiles:** every route is profile-scoped. A 6-character link code (10
+  min, single use) joins a second device.
+- **Web Push:** opt-in and payload-free; needs `VAPID_PRIVATE_JWK`.
+- **Lulu/Carrefour:** a browser check on request (`/watches/observe` forwards
+  to `/price-alerts/observe`).
+- ⚠️ **Never weaken:** a re-ask is never a second chance at a yes. A conflict
+  rule ships only with 0 vetoes on the live matches. The `use` group
+  (2026-12-08) rejected 53 listings and vetoed 0 matches.
 
-The explicit `amazon_exact` and `market_general` (product CLASS) tracks keep the
-July design (`monitor.js`, PRICE-WATCH.md Part B): a watch is
-ANCHORED in exactly one of two ways, never to a retailer reference —
-`registry_product_id` (`pr_`, "THIS product, wherever it is sold") or `spec`
-(pinned identity dimensions, "any product of THIS class", e.g.
-`{"family":"chicken","cut":"breast"}`). `scope` is `store` (one retailer) or
-`market` (all 7 connector stores + current flyer offers). Identity is resolved
-ONCE at creation, in the FOREGROUND, by the shared registry resolver
-(`identity/verify.js` for strict, `identity/spec.js` for flexible); ambiguity
-asks the user and never guesses. Retrieval is still lexical — a query string is
-how a store search finds anything — but the DECISION never is. Unknown evidence
-ABSTAINS for a strict watch and does NOT satisfy a pin for a flexible one; both
-count and report their exclusions. EVERY check writes `last_resolution` +
-reason (`checked_at` says a check ran, `resolved_at` says it succeeded), so a
-watch that has stopped resolving is visible instead of silently rendering as
-"still watching". Alerts fire on a downward **crossing** of the target (re-arms
-above); no-data never re-arms. A flyer-side re-evaluation runs on ingest
-completion at zero subrequest cost and may only ever improve a watch.
-**PROFILE-SCOPED** (Local Profile milestone): every watch belongs to one
-browser's local profile (`watches.profile_id`; alerts scope through their
-watch). User-facing routes require the profile (`?profile=` / body
-`profileId`) — browsers never see or delete each other's watches; the cron
-checks ALL profiles' watches (unscoped list). Legacy pre-profile rows
-(profile_id NULL) are claimed by the FIRST profile to call GET /watches
-(`adoptOrphans`, one-time) — the 19 existing watches are still unowned;
-open the app on the MAIN browser first so it inherits them (§11 TODO -1).
-Cap: 24 active watches PER PROFILE (`MAX_WATCHES`) + a global backstop of 90
-(`MAX_WATCHES_TOTAL`, keeps the daily fan-out ≤31 of the 32-invocation
-budget), checked daily in SELF-fan-out batches of 3. Watch API is open but
-validated+capped (single-user posture). Push = optional `NTFY_TOPIC` secret
-(unset ⇒ in-app only; the ntfy channel is one topic, not per-profile) —
-switched OFF by `NTFY_PUSH = "off"` since 2026-10-09 (§9).
-**Alerts are idempotent per round** (2026-10-09): a scheduled round's alert
-id is `a_<watch_run id>_<target|close>` and `insertAlert` is `INSERT OR
-IGNORE`, so a round that re-runs (lease expired mid-check, retried child)
-never records or pushes the same alert twice; a different type in the same
-round still lands. Manual checks keep random ids.
+**Before v5:** Value Watch v4 and the older tracks (`watchValue.js`,
+`watchIndex.js`, `watchSchedule.js`, `monitor.js`; HISTORY §65 and earlier)
+are retired since 2026-12-07.
+- Their routes `/watches*` and `/alerts*` answer 410, and their crons no
+  longer run.
+- Their tables (`watches`, `watch_listings`, `watch_runs`, `alerts`) are kept
+  untouched as history.
+- The code is still in the engine, unused.
 
 **Retention** (`retention.js`, runs after each cron ingest; manual
 `POST /prune`): metadata forever; **bytes** deleted once a brochure is
 non-current AND expired >28 days (row marked `pruned_at`); ≤250 KV deletes +
 ≤12 rows per run; offers rows deleted after ~180 days.
 
-**D1 tables:** `brochures`, `price_points`, `offers`, `watches`,
-`watch_listings` (Value Watch index, migrate-2026-11-03-value-watch.sql), `alerts`
+**D1 tables:** `brochures`, `price_points`, `offers`, the Price Alert v5 set
+`price_alerts`/`price_alert_listings`/`price_alert_events`/`price_alert_runs`/
+`price_alert_push`/`price_alert_links`/`price_alert_meta`
+(migrate-2026-12-07-price-alert.sql, applied, ⚠️ never again), v4's retired
+`watches`, `watch_listings`, `watch_runs`, `alerts`
 (canonical `schema.sql`; past deltas in `migrate-*.sql`, already applied),
 plus the NOT-YET-MIGRATED registry set: `offer_enrichments`
 (migrate-2026-07-enrichments.sql), `products`/`product_tokens`/
@@ -857,13 +871,17 @@ corpus for every resolver/model change. Tests: `node src/registry/*.test.mjs` +
 `/browse/offers?dept=|aisle=|brand=|rail=|store=&sort=`,
 `/lowest?q=`, `/prices?q=` (legacy `product=` maps to q; registry-first,
 V1 fallback), `/registry/stats`,
-`/watches?profile=`, `/alerts?profile=[&unseen=1]`;
-open writes `POST /watches` (body carries `profileId`),
-`DELETE /watches?id=&profile=`, `POST /alerts/seen?profile=`;
+Price Alert v5, all `?profile=`-scoped: `GET /price-alerts` (watches, alerts,
+questions, badge count), `POST`/`PATCH`/`DELETE /price-alerts`,
+`POST /price-alerts/preview`, `GET /price-alerts/listings`,
+`POST /price-alerts/answer|seen|hide|check|link`, `POST /price-alerts/link/join`,
+`POST|DELETE /price-alerts/push`, `GET /price-alerts/latest|push-key|observe`,
+`POST /price-alerts/observe` (`/watches/observe` forwards here); `/watches*` and
+`/alerts*` answer 410;
 Mini marts `GET /minimarts`, `GET /minimarts/image?key=`, open writes
 `POST /minimarts/shops` (`{link, style?, nameAr?, nameEn?}`), `DELETE /minimarts/shops?username=`;
 guarded by `X-Ingest-Secret`: `POST /ingest?store=`, `/prices/backfill[?store=]`,
-`/watches/check`, `/prune`, `/enrich`, `/enrich/step` (Background Manual Vision
+`/price-alerts/run|index`, `GET /price-alerts/ops`, `/prune`, `/enrich`, `/enrich/step` (Background Manual Vision
 hop), `/resolve`, `/registry/maintain`, `GET/POST /registry/review`. CORS open
 (incl. DELETE).
 
@@ -889,7 +907,7 @@ hop), `/resolve`, `/registry/maintain`, `GET/POST /registry/review`. CORS open
 | `cartLink.js` | The cart as a LINK (owner 2026-11-21): items → short arrays → JSON → deflate-raw → base64url after `#/cart?l=` (no server, nothing stored; catalog items travel as their id; a web picture travels as its https address, a flyer-cut data: picture as its page asset key + box, re-cut on the other phone; older cut pictures get their box found once via hotspots). Untrusted on the way in: fields validated, 200 items / 30k chars / 300 KB unpacked caps |
 | `cartShare.js` | `shareLink`: the link ALONE to the share sheet (no text — owner 2026-11-21), else copy it |
 | `cartQuickAdd.js` / `quickAddCatalog.js` / `quickIcons.js` | Quick add by typing or by department tiles (any product, priced or not). EVERY item has its OWN icon (owner 2026-11-21 fruits, 2026-11-22 the rest; 111 items, none shared, test-enforced): its emoji (kept to Unicode ≤12 so older phones show it), or a flat drawing (`svg:<name>` → quickIcons.js, 56 drawings: fruits like rutab/guava/fig, packaged goods like laban/long-life milk/ghee/tuna/detergent, Arabic coffee dallah) where no emoji fits or one is taken; the cart shows the catalog's current icon by id, so older lines update |
-| `alertsPage.v2.js` | Alerts page + shared watch dialog + nav badge; a Value Watch shows its per-item target, index status and its listings grouped Verified / Not decided yet / Not this product, each with "this is it" / "not this" (the owner's verdict wins) and an out-of-stock note |
+| `priceAlerts.js` | The Alerts tab (Price Alert v5) + the watch dialog + nav badge: alerts first (new marked, ended marked), then questions (yes / not this), then watches with their per-item target, best price now, store states, compare list, pause / edit target / check now / delete; link a second device; opt-in push (hidden without the VAPID key). Engine base `PRICE_ALERTS_ENGINE` (`brochure.js`; a localhost-only override for staging) |
 | `profile.js` | Local profile (`lsa.profile.v1`): silent per-browser identity created at boot, owns ALL user `lsa.*` data (adopted in place, no key renames); `profileGet/profileSet` JSON slots (`lsa.profile.data.*`) for future personalization |
 | `server.js` (root) | Zero-dependency local static server → http://localhost:5173 |
 
@@ -958,7 +976,9 @@ An empty queue runs the daily resolution pass instead.
   of `VISION_LEASE_MS`.
 - **Price-fallback lanes:** unpriced D4D products → Ministral, keeping a
   per-key reserve so the other callers are never starved.
-- **Price Watch rounds** at 07:00/19:00 Riyadh, plus one-minute retries.
+- **Price Alert v5** on the minute tick: rounds at 07:00/19:00 Riyadh (durable
+  rows, a retry asks only the failed stores), index passes, and a flyer pass on
+  newly enriched offers (`priceAlert/schedule.js`).
 - **D1 retention** at 03:00 UTC.
 - **Health digest** at 05:00 UTC (lease `daily-digest`). Recorded every
   day as a `cron:digest` ops row (`runDailyDigest`, full text in `detail`);
@@ -1469,7 +1489,8 @@ external product images — verify via `preview_eval` DOM inspection; preview
     `reader:minimarts-categories`. With the PC off, new offers are under All
     only until it is back.
 
-- **Value Watch, 2026-11-03 (HISTORY §65):** shipped and indexed. All 6
+- **Value Watch, 2026-11-03 (HISTORY §65; retired 2026-12-07 by Price Alert
+  v5, its open items below are closed by v5's questions):** shipped and indexed. All 6
   production watches are `indexed_value`. Each has a listing index (275–447
   listings seen per watch) and four alerts fired on real deals: milk 49.95
   for 12, Tendrina 80 g 3.66, skimmed milk 49.99 for 12, Nova 14.99 for 40.

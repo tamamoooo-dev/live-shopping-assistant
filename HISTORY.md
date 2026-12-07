@@ -7991,3 +7991,116 @@ viewer leaves such a box untappable. The route now also looks the flyer up by
 the PDF's file name, the id its offers are stored under. Engine `1a1db73` =
 Worker `470eaee9` (rollback `39e10ce2`): 124 of 124 VIVA spots open their product.
 
+
+## 75. Price Alert v5: the price alert rebuilt from scratch (2026-12-07/08)
+
+Owner, 2026-12-07: "fix the price alert .. get the idea from the existing
+tool then rebuild it from the scratch .. i want it to be useful not a tab full
+of bugs and gaps .. investigates its weakness build a solid one". Deploy
+approved the same day ("Yes, deploy it"), only once every check passed.
+
+**The audit of Value Watch v4.** It covered 5 watches, 17 alerts, 305 rounds
+and 0 owner verdicts in 5 weeks, and found 11 weaknesses:
+1. Real deals were lost in the "Not decided yet" pile. The checks' unsure
+   answers were never asked about.
+2. Nobody was told: no push, and 7 of 17 alerts were never seen.
+3. A size parser of its own misread flyer sizes, with no plausibility check.
+4. Verdicts were keyed by the shop's listing id, so a flyer re-render or a
+   site move judged everything again.
+5. A new watch alerted on itself: the target was pre-filled from the price.
+6. Flyer deals waited for the 07:00/19:00 rounds.
+7. Coverage gaps: a hard-coded store list, and no Mini marts.
+8. Tab actions were missing (target, pause) or dangerous (delete).
+9. Arabic and RTL were half done.
+10. The same product could be watched twice and alert twice.
+11. Old false alerts still showed as real.
+
+**v5** (engine `src/priceAlert/`; design `brochure-engine/PRICE-ALERT.md`;
+app `src/priceAlerts.js`):
+- Tables of its own; v4's are untouched.
+- A verdict per listing key, so it survives re-renders.
+- A 10-rung identity ladder ending in a two-vote judge.
+- A value per item with a plausibility check.
+- Episodes with "target" and "lower" alerts, a seed so a new watch never
+  alerts on itself, and alerts that end when the offer does.
+- Questions, asked once.
+- Durable 07:00/19:00 rounds that retry only the failed stores; index
+  passes; a flyer pass on new offers.
+- Profile-scoped routes, a link code for a second device, opt-in Web Push.
+
+**Proof:**
+- Engine tests: all files pass (`priceAlert.test.mjs` 142 checks at deploy,
+  168 after the 2026-12-08 fix). App tests: 30 files pass.
+- Labelled benchmark (`benchmarks/price-alert-2026-12-07/`): six runs found
+  54, 59, 59, 56, 60 and 60 of 60, with 0 false matches in every run (v4:
+  56/60 that day).
+- `conflicts.mjs`: 0 on SAME, 0 on 1,060 twin pairs.
+- Flyers f1: 19 of 23 found, 0 false.
+- Staging end to end, on a Worker with its own D1 and the real minute tick
+  under a clock override:
+  - create, index (seed held until complete, a failed store retried), a
+    question answered no;
+  - an alert from `/watches/observe`, hide, empty state;
+  - target edit (re-seeds), pause and resume, Check now (429 within 10 min);
+  - link code and join (single use), profile isolation;
+  - delete (its listings, events and runs go too);
+  - rounds: claim, retry only the failed store, complete;
+  - the old routes answer 410.
+
+**Fixed on the way:**
+- An alert ended when the target changed while its offer was still on: it is
+  now judged against its own target.
+- Link codes were never pruned.
+- The badge counted ended alerts.
+- App polish: the dialog per litre, thumbnails, the empty state after hiding
+  the last alert, the browser-store chip, a paused watch's actions,
+  "out of stock".
+
+**Migration:**
+- The first production attempt was refused atomically: v4's `watches` has
+  no `updated_at`.
+- Rehearsed on a backup copy with the real store code. The rehearsal found
+  two more fixes: doubtful alert ids carry a `_target` suffix, and v4's
+  barcodes are comma-joined, not JSON.
+- Applied: 5 watches kept their ids, owners and per-item targets. 17 alerts
+  were moved, all ended, 3 marked doubtful, seen flags kept.
+- ⚠️ Never run it again: it would bring back, from v4's table, watches
+  deleted in v5.
+
+**Deploys:**
+- Engine `c0e20c5` = Worker `1f222570` (rollback `82833acd`); app `4e2c35e`
+  (before: `b2b8581`).
+- The first live sweeps raised no alert and 10 questions, 6 of them noise.
+
+**The 2026-12-08 question fix** (engine `3e01a44` = Worker `b20eeb42`,
+rollback `1f222570`):
+- An unsure listing is asked about only when it names the watched brand.
+  The judge had said "same brand" for Amazon titles that name none.
+- A value under a quarter of the target is never asked about and never
+  alerts. Example: Tamimi table napkins at 0.05 "a piece" on a kitchen-roll
+  watch.
+- A value within 15% under the target is never "too low". On the Uno watch
+  the median per roll (2.63) put the 1.25 target itself below the "too low"
+  line, so no deal at the target could ever alert.
+- The owner's yes now lets a too-low value alert, as §7.5 said;
+  `eligible()` still refused it.
+- Paper and wipes by use (kitchen, toilet, facial, table, wet) became a
+  conflict group. Measured on the 2,280 live listings: 53 tissue listings
+  rejected, 45 of them already rejected by the judge, 0 matches vetoed.
+- Open questions now end on their own once they no longer apply. A sweep
+  that did not look at the listing holds it to the value it was asked with.
+- The replay predicted that 5 of the 10 questions would end, all of them
+  noise. The 4 useful ones and one borderline variant (Panda Goody light
+  tuna on a Tenderina watch) stay. Live, the first pass ended 4 at once. The
+  fifth (Amazon) waits for Amazon, which was answering HTTP 502.
+
+**Known limits:**
+- The judge can accept a name that leaves out the variant, and its verdicts
+  vary between runs.
+- The 8-pass index cap can clear the seed with listings still waiting. A
+  listing judged later, at or below the target, could then alert although it
+  was already on sale.
+- The connector answers 502 at times for Danube and Amazon; rounds retry
+  those stores.
+- Store names stay in English in the Arabic UI, as everywhere in the app.
+- Push waits for the `VAPID_PRIVATE_JWK` secret.
