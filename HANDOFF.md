@@ -8,8 +8,9 @@ Alerts tab, rebuilt from scratch after an audit of v4's gaps:
 - **Design:** `brochure-engine/PRICE-ALERT.md`, the authority. Its §6.1 and
   §7.5 changed on 2026-12-08: questions only for listings that name the
   brand, the target bounds "too low", and questions end by themselves.
-- **Live:** engine `9452240` = Worker `a7db8616` (2026-12-08 16:02 UTC,
-  with the push key), app `059485e` (version pa10).
+- **Live:** engine `851b1b0` = Worker `62ad793e` (2026-12-08 19:02 UTC:
+  the ops judge card + the Home overview fix; rollback `a7db8616` =
+  `9452240`, 16:02 UTC, with the push key), app `059485e` (version pa10).
 - **Per kg, litre or piece + ticks: LIVE** (2026-12-08, owner: "Yes,
   deploy"; HISTORY §75 addendum; PRICE-ALERT.md §3.1, §5.2 rungs 8b and 10b,
   §6, §8.4). The 8 watches were moved by
@@ -19,7 +20,8 @@ Alerts tab, rebuilt from scratch after an audit of v4's gaps:
   PC: task `\SuperSearch\PriceAlertJudge` runs `pc-reader/judge.mjs` every
   minute and pulls the engine's queue (`price_alert_judge_sets`); Qwen on
   Workers AI was measured and dropped (it costs money). PC off → other
-  sizes wait, nothing is guessed.
+  sizes wait, nothing is guessed. Its status is on the engine ops page
+  (Vision tab, "Price alert judge" card, `GET /__ops/api/judge`).
 - **Rolling back past it:** disable the PriceAlertJudge task, run the data
   migration's `--back` SQL (from a fresh export; the old engine would read
   32.43 a kg as 32.43 a can), then Worker `729390e4` = `d4f794c`.
