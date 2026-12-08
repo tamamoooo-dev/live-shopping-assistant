@@ -8193,3 +8193,40 @@ pic to all watch do not give it a gray box"). App `48f426f` (pa9):
 - Checked in the preview with copies of the owner's watches (fetch stubbed,
   nothing sent): 4 of 4 cards with pictures, one icon; Watch again on an
   active and a paused watch. Tests 33 files, 0 failed.
+
+**The 2026-12-08 value per kg, litre or piece, with ticks** (the owner:
+"the watch is stricktly looking for the same size .. what i do care about is
+the value 1000 g for 30 sr is better than 800 at 28", then "add ticks …
+the default is the value + the brand … full fat .. sub categories … then
+a tick if it does not matter .. the the size .. the value should be our
+priority"). Engine branch `price-alert-value-basis` @ `4b3e00c` (not
+deployed yet), app `059485e` (pa10, live):
+- A watch compares every size of its product by the price per kg (grams),
+  litre (millilitres) or piece: `product.basis`, `basisOf`. Grams never
+  against litres. Ticks (`product.match`): the brand and each variant the
+  name states (fat, freshness, medium, oil) on, the size off.
+- Measured before the rules were fixed: asked about other sizes, the judge
+  said "yes" to other brands and other products (9 false deals on the live
+  watches, then 5 of 5 wrong). So with the brand ticked another size counts
+  only by a rule (the same title apart from the size, the same brand saying
+  the same thing, a barcode) or the owner's yes; with any brand the judge
+  decides. A reference with no readable brand (Nature Land on Amazon)
+  rejects listings naming a known brand it does not name.
+- Proof (engine `benchmarks/price-alert-value-2026-12-08/REPORT.md`):
+  online 60/60, the 43 new matches all the same product in another size;
+  flyers 0 false as stored, 1 other-size match (not a deal) as migrated;
+  rule conflicts 0 on 1,060 twin pairs; the 8 live watches: 20 new
+  other-size matches, all right, none under target, no alert on a judge
+  yes. Migration rehearsed both ways on a local copy, 0 problems.
+- Targets move by one factor per watch: tuna 6 a 185 g can → 32.43 a kg,
+  6 an 80 g can → 75 a kg, mozzarella 28.58 a 900 g bag → 31.76 a kg;
+  milk per litre and kitchen rolls per roll stay as they are. Every watch
+  starts fresh (seeds), so nothing already there alerts.
+- App: the dialog and the watch details ask per kg / litre / piece with
+  the pack equivalent ("= 6.00 for 185 g"), show the ticks, and every value
+  says what it is per and what the listing sells ("pays 2.49 for 80 g").
+  Alerts raised before keep their own unit ("was 5.50 per 185 g").
+  Checked in the preview at 375 px, English and Arabic, with stubbed engine
+  answers (nothing sent): ticks saved as `{match}`, create sends the
+  target per kg, the old engine's answers draw exactly as before. App tests
+  all pass.
