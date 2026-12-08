@@ -564,6 +564,13 @@ export const answerPriceAlert = (id, key, answer, question = null) =>
 export const markPriceAlertsSeen = (ids = null) => paFetch('/price-alerts/seen', { method: 'POST', body: { ids } });
 export const hidePriceAlert = (eventId) => paFetch('/price-alerts/hide', { method: 'POST', params: { event: eventId } });
 export const checkPriceAlert = (id) => paFetch('/price-alerts/check', { method: 'POST', params: { id } });
+// Lulu and Carrefour refuse servers; the owner's own Chrome reads them when the
+// owner presses Check now (priceAlertBrowser.js). The plan gives each active
+// watch's search words: { stores, max, watches: [{ id, queries }] }. A post is
+// one store's readings for one watch, body { store, complete, listings }; the
+// engine judges them as it judges any store's → { counts, alerted, best }.
+export const priceAlertObservePlan = () => paFetch('/price-alerts/observe');
+export const observePriceAlert = (id, body) => paFetch('/price-alerts/observe', { method: 'POST', params: { id }, body });
 // Web Push (opt-in, payload-free): the engine's public key, then the subscription.
 export const priceAlertPushKey = () => paFetch('/price-alerts/push-key');
 export const subscribePriceAlerts = (subscription) => paFetch('/price-alerts/push', { method: 'POST', body: { subscription } });
