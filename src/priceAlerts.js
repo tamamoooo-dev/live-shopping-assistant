@@ -23,6 +23,7 @@ import { addToCart } from './cart.js';
 import { adoptProfileId, getProfile } from './profile.js';
 import { openRelayDialog, relayKey, relayNote } from './browserRelay.js';
 import { BROWSER_CHECK_STORES, BROWSER_FRESH_MS, checkWatchInBrowser } from './priceAlertBrowser.js';
+import { flyerLinkOffer, openFlyerLink } from './flyerLink.js';
 
 const isAr = () => getLang() === 'ar';
 const dirOf = () => (isAr() ? 'rtl' : 'ltr');
@@ -354,6 +355,18 @@ function linkButton(href, text) {
   const a = el('a', 'pa-btn pa-open', text);
   a.href = href;
   if (/^https?:/.test(href)) { a.target = '_blank'; a.rel = 'noopener'; }
+  // A flyer offer opens in the flyer viewer over this page, on the offer
+  // (flyerLink.js); closing the viewer comes back here.
+  else if (flyerLinkOffer(href)) {
+    a.addEventListener('click', async (e) => {
+      e.preventDefault();
+      if (a.getAttribute('aria-busy') === 'true') return;
+      a.setAttribute('aria-busy', 'true');
+      const opened = await openFlyerLink(href);
+      a.removeAttribute('aria-busy');
+      if (!opened) a.textContent = t('brochures.linkGone');
+    });
+  }
   return a;
 }
 

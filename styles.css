@@ -1087,6 +1087,8 @@ button { font-family: inherit; }
    ========================================================================== */
 
 .brochure-stores { display: flex; flex-direction: column; gap: 26px; }
+/* A flyer link (a price alert's Open) whose flyer the app no longer holds. */
+.brochures-notice { margin: 0 0 14px; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--warn-soft); color: var(--warn); font-size: 13px; line-height: 1.45; }
 
 .bstore { animation: fade-up 0.25s ease both; }
 .bstore-head {

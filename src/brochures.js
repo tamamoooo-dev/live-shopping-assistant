@@ -28,6 +28,7 @@ import { openBrochureViewer, brochureDateLabel } from './viewer.js?v=20260924.2'
 import { t, tn } from './i18n.js';
 import { storeIcon } from './storeIdentity.js';
 import { createMinimartsSection, minimartShopFromHash, renderMinimartShop } from './minimartsSection.js';
+import { flyerLinkOffer, openFlyerLink } from './flyerLink.js';
 
 let initialized = false;
 let minimarts = null;
@@ -36,6 +37,7 @@ let minimarts = null;
 // per shop, refreshed on every visit; the flyer stores follow, rendered once.
 // #/brochures/minimarts/<username> shows that shop's offers in place of the list.
 export function initBrochuresPage() {
+  openLinkedOffer();
   const shop = minimartShopFromHash();
   if (initialized) {
     if (!shop) minimarts?.refreshMinimarts();
@@ -53,6 +55,34 @@ export function initBrochuresPage() {
     renderStore(store, section); // each store loads independently
   }
   showMinimartShop(shop);
+}
+
+// A link to one offer in a flyer (#/brochures?brochure=…&page=…&offer=…, as the
+// price alerts link one): the flyer opens on that offer, over this page. The
+// address drops the link (no hashchange fires), so Back after the viewer shows
+// the list and does not open the flyer again.
+function openLinkedOffer() {
+  const href = location.hash;
+  if (!flyerLinkOffer(href)) return;
+  history.replaceState(null, '', '#/brochures');
+  linkNotice(null);
+  openFlyerLink(href).then((opened) => {
+    if (!opened) linkNotice(t('brochures.linkGone'));
+  });
+}
+
+function linkNotice(text) {
+  const page = document.getElementById('page-brochures');
+  if (!page) return;
+  page.querySelector('.brochures-notice')?.remove();
+  if (!text) return;
+  const note = document.createElement('p');
+  note.className = 'brochures-notice';
+  note.setAttribute('role', 'status');
+  note.textContent = text;
+  const head = page.querySelector('.page-head');
+  if (head) head.after(note);
+  else page.prepend(note);
 }
 
 // A shop's offers replace the page's list (and its heading) while open; the
