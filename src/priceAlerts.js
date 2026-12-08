@@ -24,6 +24,9 @@ import { adoptProfileId, getProfile } from './profile.js';
 import { openRelayDialog, relayKey, relayNote } from './browserRelay.js';
 import { BROWSER_CHECK_STORES, BROWSER_FRESH_MS, checkWatchInBrowser } from './priceAlertBrowser.js';
 import { flyerLinkOffer, openFlyerLink } from './flyerLink.js';
+import { QUICK_ITEMS } from './quickAddCatalog.js';
+import { iconNode } from './quickIcons.js';
+import { knowledgeText } from './brochureKnowledge.js?v=20261023.search2';
 
 const isAr = () => getLang() === 'ar';
 const dirOf = () => (isAr() ? 'rtl' : 'ltr');
@@ -282,7 +285,7 @@ export async function initAlertsPage(force = false) {
   const rerender = () => initAlertsPage(true);
 
   if (data.questions.length) root.appendChild(questionsSection(data.questions, watchById, rerender));
-  root.appendChild(alertsSection(data.alerts, watchById));
+  root.appendChild(alertsSection(data.alerts, watchById, rerender));
   root.appendChild(watchesSection(data, rerender));
   root.appendChild(devicesSection(data, rerender));
 
@@ -298,17 +301,84 @@ function sectionHead(title, count = null) {
   return head;
 }
 
-function thumb(src) {
+// A picture, or the next one when it does not load; `load` may fetch more
+// once. With none left, the product's icon: never an empty grey box (the
+// owner, 2026-12-08: "add pic to all watch do not give it a gray box").
+function thumb(sources, { icon = null, load = null } = {}) {
   const box = el('div', 'pa-thumb');
-  if (src) {
+  const list = pictureList(sources);
+  let i = 0;
+  let more = load;
+  const showIcon = () => {
+    box.textContent = '';
+    box.classList.add('is-icon');
+    box.appendChild(iconNode(icon || GENERIC_ICON, 'pa-thumb-icon'));
+  };
+  const next = async () => {
+    if (i >= list.length && more) {
+      const fetchMore = more;
+      more = null;
+      for (const src of pictureList(await fetchMore().catch(() => []))) if (!list.includes(src)) list.push(src);
+    }
+    if (i >= list.length) { showIcon(); return; }
     const img = el('img');
-    img.src = src;
     img.alt = '';
     img.loading = 'lazy';
-    img.addEventListener('error', () => img.remove());
+    img.decoding = 'async';
+    img.addEventListener('error', () => { img.remove(); next(); }, { once: true });
+    img.src = list[i++];
+    box.textContent = '';
     box.appendChild(img);
-  }
+  };
+  next();
   return box;
+}
+
+const GENERIC_ICON = '🏷️';
+const pictureList = (sources) => [...new Set((Array.isArray(sources) ? sources : [sources])
+  .filter((s) => typeof s === 'string' && s.trim() && !/^javascript:/i.test(s.trim())))];
+
+// A watch's pictures, best first: its own (the listing it was made from),
+// then store photos (today's best listing, its alerts), then flyer crops.
+// The watches moved over from v4 had none of their own.
+export function watchPictures(w, alerts = []) {
+  const own = (alerts || []).filter((a) => w && a.watchId === w.id && a.image);
+  const online = (x) => x?.source === 'online';
+  return pictureList([
+    w?.product?.image,
+    online(w?.best) ? w.best.image : null,
+    ...own.filter(online).map((a) => a.image),
+    w?.best?.image,
+    ...own.map((a) => a.image),
+  ]);
+}
+
+// A watch with no picture anywhere above: the first ones among its matched
+// listings (store photos first), fetched once a session.
+const listingPics = new Map();
+function listingPictures(id) {
+  if (!listingPics.has(id)) {
+    listingPics.set(id, priceAlertListings(id, 'match', 0).then((page) => {
+      const rows = page?.listings || [];
+      const ordered = [...rows.filter((l) => l.source === 'online'), ...rows.filter((l) => l.source !== 'online')];
+      return pictureList(ordered.map((l) => l.image)).slice(0, 4);
+    }).catch(() => []));
+  }
+  return listingPics.get(id);
+}
+
+// The everyday item a product's name names, for its icon (the longest name
+// wins: "حليب طويل الأجل" before "حليب", "مناديل مطبخ" before "مناديل").
+export function productIcon(name) {
+  const text = ` ${knowledgeText(name || '')} `;
+  let best = null;
+  for (const it of QUICK_ITEMS) {
+    for (const n of [it.ar, it.en]) {
+      const key = knowledgeText(n || '');
+      if (key.length >= 3 && text.includes(` ${key} `) && (!best || key.length > best.length)) best = { icon: it.icon, length: key.length };
+    }
+  }
+  return best ? best.icon : GENERIC_ICON;
 }
 
 // --- questions: "Is this your product?" ------------------------------------------
@@ -320,7 +390,7 @@ function questionsSection(questions, watchById, rerender) {
     const w = watchById.get(q.watchId);
     const item = w?.product?.item || null;
     const card = el('article', 'pa-q');
-    card.appendChild(thumb(q.image));
+    card.appendChild(thumb(q.image, { icon: productIcon(w?.product?.name || q.name) }));
     const text = el('div', 'pa-q-text');
     const ask = el('p', 'pa-q-ask', t('pa.q.ask'));
     if (w) { ask.append(' '); ask.appendChild(bdi(w.product.name, 'pa-q-watch')); }
@@ -402,28 +472,30 @@ export function alertNumbers(a) {
   return { value, price, pack: (cur ? cur.pack : a.pack) || packOf(price, value), checkedAt: cur?.checkedAt || null };
 }
 
-function alertsSection(alerts, watchById) {
+function alertsSection(alerts, watchById, rerender) {
   const sec = el('section', 'pa-section pa-alerts');
   sec.appendChild(sectionHead(t('pa.alerts.title')));
   const on = alerts.filter((a) => !a.endedAt);
   const ended = alerts.filter((a) => a.endedAt);
   if (on.length) {
     const list = el('div', 'pa-list');
-    for (const a of on) list.appendChild(alertRow(a, watchById.get(a.watchId)));
+    for (const a of on) list.appendChild(alertRow(a, watchById.get(a.watchId), alerts));
     sec.appendChild(list);
   } else {
     sec.appendChild(el('p', 'alerts-empty', t(ended.length ? 'pa.alerts.noneOn' : 'pa.alerts.none')));
   }
-  if (ended.length) sec.appendChild(endedFold(ended, watchById));
+  if (ended.length) sec.appendChild(endedFold(ended, watchById, rerender));
   return sec;
 }
 
-function alertRow(a, w) {
+function alertRow(a, w, alerts = []) {
   const item = w?.product?.item || null;
   const n = alertNumbers(a);
   const row = el('article', `pa-alert${a.seen ? '' : ' is-new'}`);
   // A listing without a picture (a browser check, some flyers) shows the watch's.
-  row.appendChild(thumb(a.image || w?.product?.image || null));
+  row.appendChild(thumb([a.image, ...watchPictures(w, alerts)], {
+    icon: productIcon(w?.product?.name || a.name), load: w ? () => listingPictures(w.id) : null,
+  }));
   const text = el('div', 'pa-alert-text');
   const l1 = el('p', 'pa-l1');
   l1.appendChild(el('span', `pa-tag pa-tag-${a.kind}`, t(`pa.kind.${a.kind}`)));
@@ -457,19 +529,33 @@ function alertRow(a, w) {
   return row;
 }
 
-function endedFold(ended, watchById) {
+function endedFold(ended, watchById, rerender) {
   const fold = el('details', 'pa-ended');
   fold.appendChild(el('summary', 'pa-ended-title', t('pa.alerts.endedTitle', { count: ended.length })));
   fold.appendChild(el('p', 'pa-ended-hint', t('pa.alerts.endedHint')));
   const list = el('div', 'pa-list');
-  for (const a of ended) list.appendChild(endedRow(a, watchById.get(a.watchId)));
+  const noted = new Set();
+  for (const a of ended) {
+    const w = watchById.get(a.watchId);
+    const row = endedRow(a, w, rerender);
+    // Watched again a moment ago: the note once per watch, the chip on all.
+    const text = againNote(w);
+    if (text) {
+      showWatched(row, noted.has(w.id) ? null : text);
+      noted.add(w.id);
+    }
+    list.appendChild(row);
+  }
   fold.appendChild(list);
+  // Open again after Watch again redrew the page.
+  if (noted.size) fold.open = true;
   return fold;
 }
 
-function endedRow(a, w) {
+function endedRow(a, w, rerender) {
   const item = w?.product?.item || null;
   const row = el('article', 'pa-alert is-ended');
+  row.dataset.watch = a.watchId || '';
   const text = el('div', 'pa-alert-text');
   const l1 = el('p', 'pa-l1');
   l1.appendChild(el('span', 'pa-tag pa-tag-ended', t('pa.alerts.endedTag')));
@@ -480,14 +566,86 @@ function endedRow(a, w) {
   if (a.endedAt && a.endedAt !== a.observedAt) bits.push(t('pa.alerts.ended', { date: fmtDate(a.endedAt) }));
   text.appendChild(el('p', 'pa-l2', bits.filter(Boolean).join(' · ')));
   if (a.status === 'doubtful') text.appendChild(el('p', 'pa-doubt', t('pa.alerts.doubtful')));
+  if (w?.status === 'paused') text.appendChild(el('p', 'pa-muted pa-again-paused', t('pa.alerts.endedPaused')));
   const acts = el('div', 'pa-actions');
-  // The store's page as it is today (the owner, 2026-12-08: "look again" at an
-  // old alert's online store). A flyer's page is not a store's site.
-  if (/^https?:\/\//i.test(a.link || '')) acts.appendChild(linkButton(a.link, t('pa.alerts.lookAgain')));
+  acts.appendChild(againButton(a, w, row, rerender));
   acts.appendChild(hideButton(a, row));
   text.appendChild(acts);
   row.appendChild(text);
   return row;
+}
+
+// --- "Watch again" on an ended alert ------------------------------------------------
+// The owner, 2026-12-08: "i want add it to watch again". An ended alert's
+// product is still on the watch list (deleting a watch deletes its alerts):
+// Watch again checks the stores again now, the owner's browser reading Lulu
+// and Carrefour first as Check now does; a paused watch is resumed. The alert
+// stays in the history: a new one comes when the price is back at the target.
+
+// The watches watched again, and what their rows say, across a redraw.
+const again = new Map(); // watch id -> { text, at }
+const AGAIN_SHOWN_MS = 5 * 60 * 1000;
+function againNote(w) {
+  const x = w ? again.get(w.id) : null;
+  return x && Date.now() - x.at < AGAIN_SHOWN_MS ? x.text : null;
+}
+
+// An ended alert's row once its watch is watched again: a chip in place of
+// the button, and the note on one row.
+function showWatched(row, text) {
+  const acts = row.querySelector('.pa-actions');
+  if (!acts) return;
+  acts.querySelector('.pa-again')?.remove();
+  if (!acts.querySelector('.pa-again-on')) acts.prepend(el('span', 'pa-again-on', t('pa.alerts.watching')));
+  row.querySelector('.pa-again-paused')?.remove();
+  row.querySelector('.pa-again-note')?.remove();
+  if (text) acts.before(el('p', 'pa-again-note', text));
+}
+
+function againButton(a, w, row, rerender) {
+  const b = button('pa-btn pa-again', t('pa.alerts.watchAgain'), async () => {
+    // No watch (it cannot be: its alerts go with it): one from the listing.
+    if (!w) {
+      openWatchDialog({
+        listing: { name: a.name, price: a.price, link: a.link, image: a.image, store: a.store },
+        provider: a.store, onCreated: () => rerender?.(),
+      });
+      return;
+    }
+    const rows = [...document.querySelectorAll('#alerts-root .pa-alert.is-ended')].filter((r) => r.dataset.watch === w.id);
+    if (!rows.includes(row)) rows.push(row);
+    const buttons = rows.map((r) => r.querySelector('.pa-again')).filter(Boolean);
+    for (const x of buttons) { x.disabled = true; x.textContent = t('pa.alerts.againChecking'); }
+    row.querySelector('.pa-again-note')?.remove();
+    const fail = (error) => {
+      for (const x of buttons) { x.disabled = false; x.textContent = t('pa.alerts.watchAgain'); }
+      row.querySelector('.pa-actions')?.before(el('p', 'pa-again-note is-error', error || t('pa.unreachable')));
+    };
+    const target = perItem(w.targetEach, w.product?.item || null);
+    const paused = w.status === 'paused';
+    let text;
+    let news = false;
+    if (paused) {
+      // Resuming asks the engine to check within minutes. Lulu and Carrefour
+      // wait for Check now: read at once, the two checks could write over
+      // each other's result.
+      const res = await updatePriceAlert(w.id, { status: 'active' });
+      if (!res || res.error) { fail(res?.error); return; }
+      text = t('pa.alerts.againResumed', { target });
+    } else {
+      const found = relayKey() ? await checkWatchInBrowser(w).catch(() => null) : null;
+      news = Boolean(found?.results?.some((r) => r.alerted?.length || r.asked?.length));
+      const res = await checkPriceAlert(w.id);
+      if (!res || (res.error && res.status !== 429)) { fail(res?.error); return; }
+      text = t(res.error ? 'pa.alerts.againRecent' : 'pa.alerts.againOn', { target });
+    }
+    again.set(w.id, { text, at: Date.now() });
+    // A resumed watch, or a new alert or question from the browser: the
+    // whole page again (the card, the alert on top).
+    if ((paused || news) && rerender) { rerender(); return; }
+    rows.forEach((r) => showWatched(r, r === row ? text : null));
+  });
+  return b;
 }
 
 function hideButton(a, row) {
@@ -531,18 +689,18 @@ function watchesSection(data, rerender) {
     return sec;
   }
   const list = el('div', 'pa-list');
-  for (const w of data.watches) list.appendChild(watchCard(w, rerender));
+  for (const w of data.watches) list.appendChild(watchCard(w, rerender, data.alerts));
   sec.appendChild(list);
   return sec;
 }
 
-function watchCard(w, rerender) {
+function watchCard(w, rerender, alerts = []) {
   const paused = w.status === 'paused';
   const card = el('article', `pa-watch ${paused ? 'is-paused' : STATE_CLASS[w.state] || 'is-watching'}`);
   const main = el('button', 'pa-watch-main');
   main.type = 'button';
   main.setAttribute('aria-expanded', 'false');
-  main.appendChild(thumb(w.product.image));
+  main.appendChild(thumb(watchPictures(w, alerts), { icon: productIcon(w.product.name), load: () => listingPictures(w.id) }));
   const text = el('div', 'pa-watch-text');
   const l1 = el('p', 'pa-l1');
   l1.appendChild(bdi(w.product.name, 'pa-name'));
@@ -796,8 +954,8 @@ async function redrawWatch(w, card, rerender, lines) {
     return;
   }
   const sec = document.querySelector('#alerts-root .pa-alerts');
-  if (sec && Array.isArray(data.alerts)) sec.replaceWith(alertsSection(data.alerts, new Map(data.watches.map((x) => [x.id, x]))));
-  card.replaceWith(watchCard(fresh, rerender));
+  if (sec && Array.isArray(data.alerts)) sec.replaceWith(alertsSection(data.alerts, new Map(data.watches.map((x) => [x.id, x])), rerender));
+  card.replaceWith(watchCard(fresh, rerender, data.alerts));
 }
 
 function listingLine(l, item) {
