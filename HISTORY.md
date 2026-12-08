@@ -8174,3 +8174,22 @@ open it landed me on brochure not the product in the brochure"):
   address, then drops it. Checked in the preview on the live link of the
   owner's alert: Lulu "Grand 17th Anniversary", the Uno kitchen towel card
   at 9.99 (was 17.75), 0.83 a piece; Back twice returns to Alerts.
+
+**The 2026-12-08 Watch again and pictures** (the owner: "old alerts ,, you
+add show the shop .. i want add it to watch again fix it", then "try to add
+pic to all watch do not give it a gray box"). App `48f426f` (pa9):
+- "Look again" became "Watch again". Live data: all 5 watches active, 15
+  ended alerts, each on an existing watch (deleting a watch deletes its
+  alerts). So it checks the stores again now (Lulu and Carrefour in the
+  owner's browser first, with the code), or resumes a paused watch; the
+  row says "Watching" and when a new alert comes. The engine already
+  alerts again when a deal comes back after going above the target.
+- All 5 watches had no picture: v4 kept none. Each has matched listings
+  with photos (3 to 22) and a best listing with one. The card takes its
+  own picture, else store photos (best, alerts), else flyer crops, else
+  the first matched listings (one fetch per session); a picture that fails
+  tries the next; none left → the product's icon (`productIcon`: the
+  longest quick-add item the name names), never a grey box.
+- Checked in the preview with copies of the owner's watches (fetch stubbed,
+  nothing sent): 4 of 4 cards with pictures, one icon; Watch again on an
+  active and a paused watch. Tests 33 files, 0 failed.

@@ -9,7 +9,7 @@ Alerts tab, rebuilt from scratch after an audit of v4's gaps:
   §7.5 changed on 2026-12-08: questions only for listings that name the
   brand, the target bounds "too low", and questions end by themselves.
 - **Live:** engine `d4f794c` = Worker `729390e4` (with the push key), app
-  `7d173ab` (version pa8).
+  `48f426f` (version pa9).
 - **Rollback:** Worker `ec52e3eb` = `3e01a44` plus the push key, before the
   ended-alerts fix. Then `1f222570` = `c0e20c5`, v5 before the question fix.
   Full return to v4: Worker `82833acd` + app `b2b8581`. v4's tables were
@@ -39,8 +39,14 @@ Alerts tab, rebuilt from scratch after an audit of v4's gaps:
   an empty page). With the relay code on the device, Check now reads them
   in the owner's Chrome and posts the readings to `/price-alerts/observe`
   (`priceAlertBrowser.js`): stores read side by side, posted one at a
-  time, then the engine's own check. Only the button starts it. Ended
-  alerts with a store link have "Look again".
+  time, then the engine's own check. Only the button starts it.
+- **Ended alerts have "Watch again"** (app `48f426f`; it replaced "Look
+  again"). Its product is still watched (deleting a watch deletes its
+  alerts): it checks the stores again now, or resumes a paused watch.
+- **Every watch shows a picture**: its own, else a store photo of the best
+  listing or of its alerts, else a flyer crop, else its first matched
+  listing's (fetched once); none → the product's icon, never a grey box.
+  The v4 watches had no picture of their own.
 - **Open on a flyer deal shows the product in the flyer** (app `7d173ab`,
   `flyerLink.js`): the viewer opens on the offer's page with its card,
   over the Alerts tab; `#/brochures?brochure=…&page=…&offer=…` by address
@@ -938,7 +944,7 @@ hop), `/resolve`, `/registry/maintain`, `GET/POST /registry/review`. CORS open
 | `cartLink.js` | The cart as a LINK (owner 2026-11-21): items → short arrays → JSON → deflate-raw → base64url after `#/cart?l=` (no server, nothing stored; catalog items travel as their id; a web picture travels as its https address, a flyer-cut data: picture as its page asset key + box, re-cut on the other phone; older cut pictures get their box found once via hotspots). Untrusted on the way in: fields validated, 200 items / 30k chars / 300 KB unpacked caps |
 | `cartShare.js` | `shareLink`: the link ALONE to the share sheet (no text — owner 2026-11-21), else copy it |
 | `cartQuickAdd.js` / `quickAddCatalog.js` / `quickIcons.js` | Quick add by typing or by department tiles (any product, priced or not). EVERY item has its OWN icon (owner 2026-11-21 fruits, 2026-11-22 the rest; 111 items, none shared, test-enforced): its emoji (kept to Unicode ≤12 so older phones show it), or a flat drawing (`svg:<name>` → quickIcons.js, 56 drawings: fruits like rutab/guava/fig, packaged goods like laban/long-life milk/ghee/tuna/detergent, Arabic coffee dallah) where no emoji fits or one is taken; the cart shows the catalog's current icon by id, so older lines update |
-| `priceAlerts.js` | The Alerts tab (Price Alert v5) + the watch dialog + nav badge: alerts still on first (new marked; today's price from the engine's `now` when sent), ended ones folded under "Ended alerts (N)" with only Hide, then questions (yes / not this), then watches with their per-item target, best price now, store states (Lulu and Carrefour: when the owner's browser last read them), compare list, pause / edit target / check now (with the relay code, Lulu and Carrefour in the owner's Chrome first) / delete; Open on a flyer deal opens the viewer on the offer (`flyerLink.js`); ended alerts with a store link: Look again; link a second device; opt-in push (hidden without the VAPID key). Engine base `PRICE_ALERTS_ENGINE` (`brochure.js`; a localhost-only override for staging) |
+| `priceAlerts.js` | The Alerts tab (Price Alert v5) + the watch dialog + nav badge: alerts still on first (new marked; today's price from the engine's `now` when sent), ended ones folded under "Ended alerts (N)" with only Hide, then questions (yes / not this), then watches with their per-item target, best price now, store states (Lulu and Carrefour: when the owner's browser last read them), compare list, pause / edit target / check now (with the relay code, Lulu and Carrefour in the owner's Chrome first) / delete; Open on a flyer deal opens the viewer on the offer (`flyerLink.js`); ended alerts: Watch again (checks now, or resumes); a picture on every watch (`watchPictures`, icon fallback `productIcon`); link a second device; opt-in push (hidden without the VAPID key). Engine base `PRICE_ALERTS_ENGINE` (`brochure.js`; a localhost-only override for staging) |
 | `priceAlertBrowser.js` | Check now for Lulu and Carrefour: the watch's words (owner's extra, then the engine's plan, 3 per store) through the relay (`providers/lulu.js`, `carrefour.js`), readings posted to `POST /price-alerts/observe` one store at a time; only from the button, never a timer |
 | `flyerLink.js` | `#/brochures?brochure=<id>&page=<n>&offer=<id>` → the flyer viewer on that page with the offer's card (`localLandingForOffer`, exact brochure only); used by the Alerts tab's Open and the Brochures route |
 | `profile.js` | Local profile (`lsa.profile.v1`): silent per-browser identity created at boot, owns ALL user `lsa.*` data (adopted in place, no key renames); `profileGet/profileSet` JSON slots (`lsa.profile.data.*`) for future personalization |
