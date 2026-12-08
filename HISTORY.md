@@ -8138,3 +8138,39 @@ links show another price):
   read of the phone's profile afterwards: the Lulu flyer Uno card carries
   `now` = 9.99 for 12, last checked 02:39 on 8 Dec; its 5 old alerts are
   ended and folded.
+
+**The 2026-12-08 Lulu, Carrefour and Open fixes** (the owner: "Lulu = can't
+look and other missing engines like Carfoure find out why and fix / Add
+look again for old alerts / I mean the online website"; then "When I hit
+open it landed me on brochure not the product in the brochure"):
+- Why the two stores were missing: re-probed, Lulu's firewall still answers
+  every Cloudflare Worker 403, and Carrefour sends a server a 53-byte empty
+  page. The engine searches the other 7 online stores (all answering); it
+  marked Lulu "blocks checks" and never asked Carrefour. Both answer the
+  owner's Chrome, which "use my browser" (the relay, 2026-11-12) already
+  uses for the owner's own searches.
+- App `af0dcdf` (pa7): with the relay code set on the device, Check now on a
+  watch reads Lulu and Carrefour in that Chrome with the watch's search words
+  (the owner's extra words, then the engine's plan, three at most per
+  store) and posts what came back to `POST /price-alerts/observe`, which
+  judges it like any store's listings and may alert. Only the button starts
+  it (the owner's rule: no timer, no engine round). The two stores are read
+  side by side, but posted one at a time and before the engine's own check
+  is queued: that check runs within a minute, and two judgings of one watch
+  at once write over each other's state. A refusal stops that store (the
+  extension waits an hour by itself); its line says why.
+- Chips: "Lulu ✓ {time} (your browser)", "last checked {date}" after 12
+  hours, "press Check now", or, without the code, "needs your browser" with
+  a "Use my browser" button. A live alert last read over 13 hours ago says
+  "last checked", not "still on" (a browser reading is not refreshed by the
+  rounds). No engine change.
+- Ended alerts with an online store's link got "Look again" (today's page).
+- Open on a flyer deal: the engine links one as `#/brochures?brochure=…
+  &page=…&offer=…`, but nothing read those links, so Open showed the list
+  of flyers. App `7d173ab` (pa8): `flyerLink.js` resolves the link with
+  `localLandingForOffer` (exact brochure id only, never another flyer) and
+  opens the viewer on the page with the offer's card; on the Alerts tab it
+  opens over the tab, and the Brochures route does the same for the
+  address, then drops it. Checked in the preview on the live link of the
+  owner's alert: Lulu "Grand 17th Anniversary", the Uno kitchen towel card
+  at 9.99 (was 17.75), 0.83 a piece; Back twice returns to Alerts.
