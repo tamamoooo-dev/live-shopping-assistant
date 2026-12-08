@@ -2,11 +2,14 @@
 // dialog every start point opens (search results, flyer cards, the flyer
 // viewer, Browse). Engine: Price Alert v5 (/price-alerts, PRICE-ALERT.md).
 //
-// A watch = "tell me when ONE item of this exact product (brand, variant,
-// item size) costs at most my target, in any pack, at any store or flyer".
-// The engine compares every listing per item, alerts once per deal, ends the
-// alert when the deal is gone, and asks the owner ("Is this your product?")
-// when it cannot be sure. Answers are final and kept.
+// A watch = "tell me when this product costs at most my target per kilo,
+// litre or piece, in any size and pack, at any store or flyer" (the owner,
+// 2026-12-08: "1000 g for 30 is better than 800 at 28"). Ticks say what must
+// match: the brand and each variant the name states (on), the size (off).
+// The engine alerts once per deal, ends the alert when the deal is gone, and
+// asks the owner ("Is this your product?") when it cannot be sure. Answers are
+// final and kept. A watch the engine still compares per item of its own size
+// (no `basis`) shows per item, as before.
 //
 // Phone first. Arabic and English: the tab and the dialog run right to left
 // in Arabic; product names are isolated with <bdi>; dates are Riyadh time.
@@ -62,7 +65,101 @@ export function itemText(item) {
   return `${trimNum(value)} ${unit}`;
 }
 const packText = (pack, item) => (pack > 1 ? `${pack} × ${itemText(item)}` : itemText(item));
-const perItem = (value, item) => t('pa.perItem', { price: money(value), item: itemText(item) || t('pa.unit.piece') });
+
+// What prices are per (PRICE-ALERT.md §6): 1 kg, 1 L or 1 piece once the
+// engine compares per basis; one item of the watched size before.
+const BASES = [{ value: 1000, unit: 'g', key: 'kg' }, { value: 1000, unit: 'ml', key: 'l' }, { value: 1, unit: 'pcs', key: 'pc' }];
+export function basisKey(item) {
+  const b = item ? BASES.find((x) => x.unit === item.unit && x.value === Number(item.value)) : null;
+  return b ? b.key : null;
+}
+export const unitOf = (product) => product?.basis || product?.item || null;
+// "per kg", "per litre", "per piece", or "per 185 g" (an item of the watched size).
+export function unitText(unit) {
+  const k = basisKey(unit);
+  return k ? t(`pa.basis.${k}`) : itemText(unit);
+}
+const perItem = (value, unit) => t('pa.perItem', { price: money(value), item: unitText(unit) || t('pa.unit.piece') });
+// "the kilo" (Arabic needs the article: سعر الكيلو).
+const basisThe = (basis) => t(`pa.basisThe.${basisKey(basis) || 'pc'}`);
+
+// An event's label ("1 kg", "185 g", "1 L", "330 ml", "1 pc") as a size.
+export function labelItem(label) {
+  const m = /^\s*(\d+(?:\.\d+)?)\s*(kg|g|l|ml|pcs?)\s*$/i.exec(String(label ?? ''));
+  if (!m) return null;
+  const n = Number(m[1]);
+  const u = m[2].toLowerCase();
+  const thousand = (x) => Math.round(x * 1000 * 1000) / 1000;
+  if (u === 'kg') return { value: thousand(n), unit: 'g' };
+  if (u === 'l') return { value: thousand(n), unit: 'ml' };
+  if (u === 'g' || u === 'ml') return { value: n, unit: u };
+  return { value: n, unit: 'pcs' };
+}
+// What an alert or question's value is per: its own label (alerts raised per
+// kg keep "1 kg"; older ones "185 g"), else one item of the watched size.
+export const eventUnit = (e, w) => labelItem(e?.itemLabel) || w?.product?.item || null;
+
+// A price per unit for the product's own pack: 32.43 a kg → 6.00 for 185 g;
+// 4.17 a litre → 50.00 for 12 × 1 L. null when it is the same number (one
+// item the size of the unit) or there is no size.
+export function packPrice(perUnit, product) {
+  const item = product?.item;
+  const unit = unitOf(product);
+  if (!(Number(perUnit) > 0) || !item || !unit || item.unit !== unit.unit || !(unit.value > 0)) return null;
+  const k = (product.pack || 1) * item.value / unit.value;
+  return Math.abs(k - 1) < 1e-9 ? null : Math.round(perUnit * k * 100) / 100;
+}
+
+// --- ticks: what must match (PRICE-ALERT.md §3.1) --------------------------------
+// The owner, 2026-12-08: "Nadec is the brand and we should look for it, then a
+// tick if it does not matter … full fat … then the size". The engine sends the
+// ticks (`match`) and the variants the name states; the app sends back what
+// the owner left ticked.
+export function variantText(v) {
+  const key = `pa.variant.${v.group}.${v.value}`;
+  const text = t(key);
+  return text === key ? v.value : text;
+}
+export function tickRows(p) {
+  const m = p?.match || {};
+  const open = new Set(Array.isArray(m.open) ? m.open : []);
+  const brand = p?.brand ? (isAr() ? p.brand.ar || p.brand.en : p.brand.en || p.brand.ar) : null;
+  return [
+    { id: 'brand', checked: m.brand !== false, label: brand ? t('pa.tick.brand', { brand }) : t('pa.tick.sameBrand') },
+    ...(Array.isArray(p?.variants) ? p.variants : []).map((v) => ({ id: `variant:${v.group}`, checked: !open.has(v.group), label: variantText(v) })),
+    { id: 'size', checked: m.size === true, label: t('pa.tick.size', { item: itemText(p?.item) }) },
+  ];
+}
+export function matchFrom(rows) {
+  const on = (id) => rows.find((r) => r.id === id)?.checked;
+  return {
+    brand: on('brand') !== false,
+    size: on('size') === true,
+    open: rows.filter((r) => r.id.startsWith('variant:') && !r.checked).map((r) => r.id.slice('variant:'.length)),
+  };
+}
+const sameMatch = (a, b) => a.brand === b.brand && a.size === b.size && [...a.open].sort().join() === [...b.open].sort().join();
+
+// The checkboxes; `value()` reads them back as the engine's `match`.
+function ticksBox(p, onChange = null) {
+  const box = el('fieldset', 'pa-ticks');
+  box.appendChild(el('legend', 'pa-ticks-title', t('pa.tick.title')));
+  const rows = tickRows(p);
+  const boxes = new Map();
+  for (const r of rows) {
+    const lab = el('label', 'wd-toggle pa-tick');
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = r.checked;
+    if (onChange) cb.addEventListener('change', onChange);
+    boxes.set(r.id, cb);
+    lab.appendChild(cb);
+    lab.appendChild(bdi(r.label));
+    box.appendChild(lab);
+  }
+  box.appendChild(el('p', 'wd-hint', t('pa.tick.hint', { basis: basisThe(p.basis) })));
+  return { node: box, value: () => matchFrom(rows.map((r) => ({ id: r.id, checked: boxes.get(r.id).checked }))) };
+}
 
 function fmtDate(iso) {
   if (!iso) return '';
@@ -144,6 +241,8 @@ export function openWatchDialog(opts = {}) {
   dlg.showModal();
 
   let preview = null;
+  let unit = null;
+  let ticks = null;
   let input = null;
   let closeInput = null;
   let extraInput = null;
@@ -163,16 +262,21 @@ export function openWatchDialog(opts = {}) {
       return;
     }
     const item = preview.item;
+    // Per kg, litre or piece when the engine sends a basis; per item before.
+    const product = { item, basis: preview.basis || null, pack: preview.pack || 1 };
+    unit = unitOf(product);
     if (preview.todayEach != null) {
       const today = el('p', 'pa-today');
-      // One item: the price is already per item, so it is said once.
-      today.textContent = (preview.pack || 1) > 1
-        ? t('pa.dialog.today', { price: money(preview.price), pack: packText(preview.pack, item), each: perItem(preview.todayEach, item) })
+      // One item the size of the unit (a 1 L carton): the price is said once.
+      today.textContent = packPrice(preview.todayEach, product) != null
+        ? t('pa.dialog.today', { price: money(preview.price), pack: packText(product.pack, item), each: perItem(preview.todayEach, unit) })
         : t('pa.dialog.todayOne', { price: money(preview.price), pack: packText(1, item) });
       body.appendChild(today);
     }
     const row = el('label', 'wd-row');
-    row.appendChild(el('span', 'wd-label', t('pa.dialog.targetLabel', { item: itemText(item) })));
+    row.appendChild(el('span', 'wd-label', product.basis
+      ? t('pa.dialog.targetLabelPer', { basis: basisThe(product.basis) })
+      : t('pa.dialog.targetLabel', { item: itemText(item) })));
     input = document.createElement('input');
     input.type = 'number';
     input.inputMode = 'decimal';
@@ -186,13 +290,20 @@ export function openWatchDialog(opts = {}) {
     body.appendChild(row);
     const packEq = el('p', 'wd-current');
     const updateEq = () => {
-      const v = Number(input.value);
-      packEq.textContent = preview.pack > 1 && v > 0 ? t('pa.dialog.packEq', { price: money(v * preview.pack), pack: packText(preview.pack, item) }) : '';
+      const p = packPrice(Number(input.value), product);
+      packEq.textContent = p != null ? t('pa.dialog.packEq', { price: money(p), pack: packText(product.pack, item) }) : '';
     };
     input.addEventListener('input', updateEq);
     updateEq();
     body.appendChild(packEq);
-    body.appendChild(el('p', 'wd-hint', t('pa.dialog.hint', { item: itemText(item) })));
+    // The ticks, from an engine that compares per basis.
+    if (product.basis && preview.match) {
+      ticks = ticksBox({ brand: preview.brand, match: preview.match, variants: preview.variants, item, basis: product.basis });
+      body.appendChild(ticks.node);
+    }
+    body.appendChild(el('p', 'wd-hint', product.basis
+      ? t('pa.dialog.hintPer', { basis: basisThe(product.basis) })
+      : t('pa.dialog.hint', { item: itemText(item) })));
     const adv = el('details', 'wd-advanced');
     adv.appendChild(el('summary', 'wd-advanced-title', t('pa.dialog.more')));
     const advBody = el('div', 'wd-advanced-body');
@@ -237,12 +348,13 @@ export function openWatchDialog(opts = {}) {
       listing, provider, query: opts.query || null, targetEach,
       closePct: closeInput?.value ? Number(closeInput.value) : null,
       searchExtra: extraInput?.value.trim() || null,
+      ...(ticks ? { match: ticks.value() } : {}),
     });
     save.disabled = false;
     save.textContent = t('pa.dialog.start');
     if (res.error) {
       if (res.suggested != null) {
-        showError(t('pa.dialog.tooHigh', { best: money(res.best) }));
+        showError(t('pa.dialog.tooHigh', { best: unit ? perItem(res.best, unit) : money(res.best) }));
         input.value = String(res.suggested);
         input.dispatchEvent(new Event('input'));
       } else if (res.existing) showError(t('pa.dialog.already'));
@@ -388,7 +500,10 @@ function questionsSection(questions, watchById, rerender) {
   sec.appendChild(sectionHead(t('pa.q.title'), String(questions.length)));
   for (const q of questions) {
     const w = watchById.get(q.watchId);
-    const item = w?.product?.item || null;
+    // The listing's own size (an 800 g pack on a 1 kg watch), and what its
+    // value is per.
+    const item = q.item || w?.product?.item || null;
+    const unit = eventUnit(q, w);
     const card = el('article', 'pa-q');
     card.appendChild(thumb(q.image, { icon: productIcon(w?.product?.name || q.name) }));
     const text = el('div', 'pa-q-text');
@@ -400,7 +515,7 @@ function questionsSection(questions, watchById, rerender) {
     text.appendChild(name);
     const facts = el('p', 'pa-q-facts');
     facts.textContent = [storeName(q.store), q.price != null ? t('pa.pays', { price: money(q.price), pack: packText(q.pack || 1, item) }) : null,
-      q.value != null ? perItem(q.value, item) : null].filter(Boolean).join(' · ');
+      q.value != null ? perItem(q.value, unit) : null].filter(Boolean).join(' · ');
     text.appendChild(facts);
     text.appendChild(el('p', 'pa-q-why', t(`pa.q.why.${q.note || 'identity'}`)));
     const acts = el('div', 'pa-actions');
@@ -469,7 +584,11 @@ export function alertNumbers(a) {
   const cur = a.now && Number.isFinite(a.now.value) && a.now.value > 0 ? a.now : null;
   const value = cur ? cur.value : a.value;
   const price = cur ? cur.price : a.price;
-  return { value, price, pack: (cur ? cur.pack : a.pack) || packOf(price, value), checkedAt: cur?.checkedAt || null };
+  return {
+    value, price, pack: (cur ? cur.pack : a.pack) || packOf(price, value), checkedAt: cur?.checkedAt || null,
+    // The size of one item the listing sells (engine 2026-12-08), if known.
+    item: cur?.item || a.item || null,
+  };
 }
 
 function alertsSection(alerts, watchById, rerender) {
@@ -489,8 +608,9 @@ function alertsSection(alerts, watchById, rerender) {
 }
 
 function alertRow(a, w, alerts = []) {
-  const item = w?.product?.item || null;
   const n = alertNumbers(a);
+  const item = n.item || w?.product?.item || null;
+  const unit = eventUnit(a, w);
   const row = el('article', `pa-alert${a.seen ? '' : ' is-new'}`);
   // A listing without a picture (a browser check, some flyers) shows the watch's.
   row.appendChild(thumb([a.image, ...watchPictures(w, alerts)], {
@@ -502,12 +622,12 @@ function alertRow(a, w, alerts = []) {
   l1.appendChild(bdi(a.name, 'pa-name'));
   text.appendChild(l1);
   const value = el('p', 'pa-value');
-  value.appendChild(el('strong', null, perItem(n.value, item)));
+  value.appendChild(el('strong', null, perItem(n.value, unit)));
   value.append(` ${t('pa.at', { store: storeName(a.store) })}`);
   text.appendChild(value);
   const bits = [];
   if (n.price != null) bits.push(t('pa.pays', { price: money(n.price), pack: packText(n.pack, item) }));
-  if (a.targetEach != null) bits.push(t('pa.targetIs', { price: money(a.targetEach) }));
+  if (a.targetEach != null) bits.push(t('pa.targetIs', { price: perItem(a.targetEach, unit) }));
   if (n.checkedAt) bits.push(t(checkedLong(n.checkedAt) ? 'pa.alerts.lastChecked' : 'pa.alerts.onChecked', { date: fmtDate(n.checkedAt) }));
   else bits.push(t('pa.alerts.on'), fmtDate(a.observedAt));
   text.appendChild(el('p', 'pa-l2', bits.filter(Boolean).join(' · ')));
@@ -553,7 +673,7 @@ function endedFold(ended, watchById, rerender) {
 }
 
 function endedRow(a, w, rerender) {
-  const item = w?.product?.item || null;
+  const unit = eventUnit(a, w);
   const row = el('article', 'pa-alert is-ended');
   row.dataset.watch = a.watchId || '';
   const text = el('div', 'pa-alert-text');
@@ -561,7 +681,7 @@ function endedRow(a, w, rerender) {
   l1.appendChild(el('span', 'pa-tag pa-tag-ended', t('pa.alerts.endedTag')));
   l1.appendChild(bdi(a.name, 'pa-name'));
   text.appendChild(l1);
-  const bits = [t('pa.alerts.was', { value: perItem(a.value, item), store: storeName(a.store) }), fmtDate(a.observedAt)];
+  const bits = [t('pa.alerts.was', { value: perItem(a.value, unit), store: storeName(a.store) }), fmtDate(a.observedAt)];
   // The old alerts were all filed as ended when they were raised.
   if (a.endedAt && a.endedAt !== a.observedAt) bits.push(t('pa.alerts.ended', { date: fmtDate(a.endedAt) }));
   text.appendChild(el('p', 'pa-l2', bits.filter(Boolean).join(' · ')));
@@ -621,7 +741,7 @@ function againButton(a, w, row, rerender) {
       for (const x of buttons) { x.disabled = false; x.textContent = t('pa.alerts.watchAgain'); }
       row.querySelector('.pa-actions')?.before(el('p', 'pa-again-note is-error', error || t('pa.unreachable')));
     };
-    const target = perItem(w.targetEach, w.product?.item || null);
+    const target = perItem(w.targetEach, unitOf(w.product));
     const paused = w.status === 'paused';
     let text;
     let news = false;
@@ -709,14 +829,14 @@ function watchCard(w, rerender, alerts = []) {
   const l2 = el('p', 'pa-l2');
   const best = w.best;
   if (best && best.value != null) {
-    const b = el('span', 'pa-best', perItem(best.value, w.product.item));
+    const b = el('span', 'pa-best', perItem(best.value, unitOf(w.product)));
     l2.appendChild(b);
     l2.append(` ${t('pa.at', { store: storeName(best.store) })}`);
   } else {
     l2.appendChild(el('span', 'pa-best pa-none', w.indexing ? t('pa.watch.indexing') : t('pa.watch.noPrice')));
   }
   l2.append(' · ');
-  l2.appendChild(el('span', 'pa-target', t('pa.targetIs', { price: money(w.targetEach) })));
+  l2.appendChild(el('span', 'pa-target', t('pa.targetIs', { price: perItem(w.targetEach, unitOf(w.product)) })));
   l2.appendChild(el('span', `pa-chip pa-chip-${paused ? 'paused' : w.state}`, t(`pa.state.${paused ? 'paused' : w.state}`)));
   text.appendChild(l2);
   main.appendChild(text);
@@ -745,6 +865,7 @@ let reopen = null;
 
 async function watchDetails(w, more, rerender, lines = null) {
   const item = w.product.item;
+  const unit = unitOf(w.product);
   const paused = w.status === 'paused';
   if (w.seeded) more.appendChild(el('p', 'pa-note', t('pa.watch.seeded')));
 
@@ -784,23 +905,31 @@ async function watchDetails(w, more, rerender, lines = null) {
   };
   window.addEventListener('lsa:relay-changed', onRelay);
 
-  // The target, per item, with the pack equivalent.
+  // The target per kg, litre or piece (per item before), with what it comes
+  // to for the product's own pack.
   const tgt = el('form', 'pa-target-form');
   const lab = el('label', 'wd-row');
-  lab.appendChild(el('span', 'wd-label', t('pa.dialog.targetLabel', { item: itemText(item) })));
+  lab.appendChild(el('span', 'wd-label', w.product.basis
+    ? t('pa.dialog.targetLabelPer', { basis: basisThe(w.product.basis) })
+    : t('pa.dialog.targetLabel', { item: itemText(item) })));
   const input = document.createElement('input');
   input.type = 'number';
   input.inputMode = 'decimal';
-  input.step = '0.01';
   input.min = '0.01';
   input.className = 'wd-input';
   input.dir = 'ltr';
+  // Any decimals: a target moved to per kg keeps four (6.00 a 185 g can is
+  // 32.4324 a kg), and a 0.01 step would refuse it on Save.
+  input.step = 'any';
   input.value = String(w.targetEach);
   lab.appendChild(input);
   tgt.appendChild(lab);
   const eq = el('p', 'wd-current');
   const pack = w.product.pack || 1;
-  const upd = () => { const v = Number(input.value); eq.textContent = pack > 1 && v > 0 ? t('pa.dialog.packEq', { price: money(v * pack), pack: packText(pack, item) }) : ''; };
+  const upd = () => {
+    const p = packPrice(Number(input.value), w.product);
+    eq.textContent = p != null ? t('pa.dialog.packEq', { price: money(p), pack: packText(pack, item) }) : '';
+  };
   input.addEventListener('input', upd);
   upd();
   tgt.appendChild(eq);
@@ -817,6 +946,7 @@ async function watchDetails(w, more, rerender, lines = null) {
     rerender();
   });
   more.appendChild(tgt);
+  if (w.product.basis && w.product.match) more.appendChild(ticksForm(w, rerender));
 
   if (w.checkedAt) more.appendChild(el('p', 'pa-muted', t('pa.watch.checked', { date: fmtDate(w.checkedAt) })));
 
@@ -854,7 +984,32 @@ async function watchDetails(w, more, rerender, lines = null) {
   bestBox.querySelector('.pa-muted')?.remove();
   const rows = (page?.listings || []).filter((l) => l.value != null && !l.missing && l.inStock !== false && !l.valueNote).slice(0, 3);
   if (!rows.length) bestBox.appendChild(el('p', 'pa-muted', w.indexing ? t('pa.watch.indexing') : t('pa.watch.noPrice')));
-  for (const l of rows) bestBox.appendChild(listingLine(l, item));
+  for (const l of rows) bestBox.appendChild(listingLine(l, unit, item));
+}
+
+// The ticks of a watch, changed in place. Saving checks the stores again from
+// a fresh start (nothing already there alerts) and asks the check again about
+// what the brand or a variant decided; the owner's own answers stay.
+function ticksForm(w, rerender) {
+  const form = el('form', 'pa-ticks-form');
+  const was = { brand: w.product.match.brand !== false, size: w.product.match.size === true, open: w.product.match.open || [] };
+  const save = el('button', 'pa-btn', t('pa.tick.save'));
+  save.type = 'submit';
+  save.disabled = true;
+  const ticks = ticksBox({ ...w.product, match: was }, () => { save.disabled = sameMatch(ticks.value(), was); });
+  form.appendChild(ticks.node);
+  form.appendChild(el('p', 'wd-hint', t('pa.tick.saveHint')));
+  form.appendChild(save);
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const match = ticks.value();
+    if (sameMatch(match, was)) return;
+    save.disabled = true;
+    const res = await updatePriceAlert(w.id, { match });
+    if (!res || res.error) { save.disabled = false; form.appendChild(el('p', 'wd-error', res?.error || t('pa.unreachable'))); return; }
+    rerender();
+  });
+  return form;
 }
 
 // --- Lulu and Carrefour: the owner's own browser, on Check now ------------------------
@@ -958,10 +1113,10 @@ async function redrawWatch(w, card, rerender, lines) {
   card.replaceWith(watchCard(fresh, rerender, data.alerts));
 }
 
-function listingLine(l, item) {
+function listingLine(l, unit, item) {
   const line = el('div', 'pa-line');
   const top = el('p', 'pa-line-top');
-  top.appendChild(el('strong', null, perItem(l.value, item)));
+  top.appendChild(el('strong', null, perItem(l.value, unit)));
   top.append(` ${t('pa.at', { store: storeName(l.store) })}`);
   if (l.source === 'flyer' || l.source === 'browser') top.appendChild(el('span', 'pa-src', t(l.source === 'flyer' ? 'pa.store.flyer' : 'pa.store.browserSrc')));
   line.appendChild(top);
@@ -1009,7 +1164,7 @@ function compareRow(w, l, reload) {
   const top = el('p', 'pa-line-top');
   top.appendChild(el('span', 'pa-store-name', storeName(l.store)));
   if (l.source === 'flyer' || l.source === 'browser') top.appendChild(el('span', 'pa-src', t(l.source === 'flyer' ? 'pa.store.flyer' : 'pa.store.browserSrc')));
-  if (l.value != null) { top.append(' '); top.appendChild(el('strong', null, perItem(l.value, item))); }
+  if (l.value != null) { top.append(' '); top.appendChild(el('strong', null, perItem(l.value, unitOf(w.product)))); }
   row.appendChild(top);
   const name = el('p', 'pa-line-name');
   name.appendChild(bdi(l.name));
