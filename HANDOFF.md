@@ -8,8 +8,10 @@ Alerts tab, rebuilt from scratch after an audit of v4's gaps:
 - **Design:** `brochure-engine/PRICE-ALERT.md`, the authority. Its §6.1 and
   §7.5 changed on 2026-12-08: questions only for listings that name the
   brand, the target bounds "too low", and questions end by themselves.
-- **Live:** engine `3e01a44` = Worker `b20eeb42`, app `4e2c35e`.
-- **Rollback:** Worker `1f222570` = `c0e20c5`, v5 before the question fix.
+- **Live:** engine `d4f794c` = Worker `729390e4` (with the push key), app
+  `105fe38`.
+- **Rollback:** Worker `ec52e3eb` = `3e01a44` plus the push key, before the
+  ended-alerts fix. Then `1f222570` = `c0e20c5`, v5 before the question fix.
   Full return to v4: Worker `82833acd` + app `b2b8581`. v4's tables were
   never touched.
 - ⚠️ Never re-run `migrate-2026-12-07-price-alert.sql`: it would bring back,
@@ -17,8 +19,8 @@ Alerts tab, rebuilt from scratch after an audit of v4's gaps:
 - **Push:** ON since 2026-12-08. The `VAPID_PRIVATE_JWK` secret is set:
   engine version `ec52e3eb` is `3e01a44` plus the key. A copy of the key
   is in the owner's git-ignored `brochure-engine/.vapid.secret`; a new key
-  would cut off every subscribed device. Rolling back to `b20eeb42` or
-  earlier also turns push off.
+  would cut off every subscribed device. Deploys keep the key
+  (`729390e4` has it). Rolling back to `b20eeb42` or earlier turns push off.
 - **iPhone:** push works only with the app opened from the Home Screen.
 - **Watches belong to a browser:** a device is told only about its own
   browser's watches. "Link another device" with "Bring this device's
@@ -28,8 +30,10 @@ Alerts tab, rebuilt from scratch after an audit of v4's gaps:
   {value}", with only Hide; the 17 old v4 alerts are all there. The owner had
   opened old cards and found other prices (Tamimi tuna 8.50 against the
   card's 6.00, Panda Uno 13.99 against 10.00). A live card shows the price
-  its listing has today and when that was checked once the engine sends
-  `now` (`alertNumbers()`); until then it shows the alert's own price.
+  its listing has today and when that was checked: the engine's `now`
+  (`d4f794c`, Worker `729390e4`), read by `alertNumbers()`. In the engine,
+  a newer alert on the same listing ends the older one, a "lower" alert id
+  carries its value, and a close alert ends above the close line.
 
 2026-12-07 Mini marts read Snapchat's new profile page (HISTORY §69
 addendum 13). From 2026-12-04 ~18:30 UTC every shop check said "no page

@@ -8132,3 +8132,9 @@ links show another price):
   live alert; a newer alert on the same listing ends the older one; a
   "lower" alert id carries its value; a close alert ends above the close
   line. The app shows `now` when it is there.
+- Deploys: app `105fe38` (version pa6) first; then, at the owner's "Yes",
+  engine `d4f794c` = Worker `729390e4` (rollback `ec52e3eb`; the push key
+  carried over). 181 alert checks and all 127 engine test files passed. Live
+  read of the phone's profile afterwards: the Lulu flyer Uno card carries
+  `now` = 9.99 for 12, last checked 02:39 on 8 Dec; its 5 old alerts are
+  ended and folded.
