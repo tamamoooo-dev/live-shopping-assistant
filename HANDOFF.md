@@ -8,21 +8,22 @@ Alerts tab, rebuilt from scratch after an audit of v4's gaps:
 - **Design:** `brochure-engine/PRICE-ALERT.md`, the authority. Its §6.1 and
   §7.5 changed on 2026-12-08: questions only for listings that name the
   brand, the target bounds "too low", and questions end by themselves.
-- **Live:** engine `d4f794c` = Worker `729390e4` (with the push key), app
-  `059485e` (version pa10).
-- ⚠️ **Per kg, litre or piece + ticks: built, engine NOT deployed**
-  (2026-12-08, HISTORY §75 addendum; PRICE-ALERT.md §3.1, §5.2 rung 8b, §6).
-  Engine branch `price-alert-value-basis` @ `4b3e00c`, not merged or
-  pushed; waits for the owner's OK. App `059485e` is live and draws per kg
-  and the ticks only when the engine sends `product.basis` / `match`, so
-  it looks as before until then. Order: merge to main, push, `node
-  deploy.mjs`, export the watches, `node
-  migrate-2026-12-08-price-alert-value.mjs --rehearse <dir> <out.sql>`,
-  then `d1 execute --file` with no lease held, away from the 04:00 / 16:00
-  UTC rounds. Rolling back after the migration: first the `--back` SQL
-  (from a fresh export), then Worker `729390e4`; the old engine would read
-  32.43 a kg as 32.43 a can.
-- **Rollback:** Worker `ec52e3eb` = `3e01a44` plus the push key, before the
+- **Live:** engine `9452240` = Worker `a7db8616` (2026-12-08 16:02 UTC,
+  with the push key), app `059485e` (version pa10).
+- **Per kg, litre or piece + ticks: LIVE** (2026-12-08, owner: "Yes,
+  deploy"; HISTORY §75 addendum; PRICE-ALERT.md §3.1, §5.2 rungs 8b and 10b,
+  §6, §8.4). The 8 watches were moved by
+  `migrate-2026-12-08-price-alert-value.mjs` at 16:06:55 UTC (rehearsed on a
+  fresh export, 0 problems), so the app now draws per kg and the ticks.
+  **Other sizes** are judged by Claude Opus 5.5 (effort high) on the owner's
+  PC: task `\SuperSearch\PriceAlertJudge` runs `pc-reader/judge.mjs` every
+  minute and pulls the engine's queue (`price_alert_judge_sets`); Qwen on
+  Workers AI was measured and dropped (it costs money). PC off → other
+  sizes wait, nothing is guessed.
+- **Rolling back past it:** disable the PriceAlertJudge task, run the data
+  migration's `--back` SQL (from a fresh export; the old engine would read
+  32.43 a kg as 32.43 a can), then Worker `729390e4` = `d4f794c`.
+- **Older rollbacks:** Worker `ec52e3eb` = `3e01a44` plus the push key, before the
   ended-alerts fix. Then `1f222570` = `c0e20c5`, v5 before the question fix.
   Full return to v4: Worker `82833acd` + app `b2b8581`. v4's tables were
   never touched.
