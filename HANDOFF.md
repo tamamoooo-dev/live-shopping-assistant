@@ -23,6 +23,13 @@ Alerts tab, rebuilt from scratch after an audit of v4's gaps:
 - **Watches belong to a browser:** a device is told only about its own
   browser's watches. "Link another device" with "Bring this device's
   watches" gathers them in one place.
+- **Ended alerts are history** (2026-12-08, HISTORY §75 addendum): the tab
+  lists only deals still on. Ended ones fold under "Ended alerts (N)" as "was
+  {value}", with only Hide; the 17 old v4 alerts are all there. The owner had
+  opened old cards and found other prices (Tamimi tuna 8.50 against the
+  card's 6.00, Panda Uno 13.99 against 10.00). A live card shows the price
+  its listing has today and when that was checked once the engine sends
+  `now` (`alertNumbers()`); until then it shows the alert's own price.
 
 2026-12-07 Mini marts read Snapchat's new profile page (HISTORY §69
 addendum 13). From 2026-12-04 ~18:30 UTC every shop check said "no page
@@ -519,7 +526,8 @@ identities unseen >365 days are pruned with their points.
 - **Alerts:** one "target" alert per episode, then a "lower" one for each
   further 5% drop. A new watch or a target change SEEDS: it never alerts on
   what was already there, until its index is complete. An alert ENDS when its
-  offer does.
+  offer does, and the tab then folds it away as history: its link would open
+  another price.
 - **Questions:** asked once about an unsure listing at or below the target
   that names the watched brand. A question ends on its own when it stops
   applying.
@@ -915,7 +923,7 @@ hop), `/resolve`, `/registry/maintain`, `GET/POST /registry/review`. CORS open
 | `cartLink.js` | The cart as a LINK (owner 2026-11-21): items → short arrays → JSON → deflate-raw → base64url after `#/cart?l=` (no server, nothing stored; catalog items travel as their id; a web picture travels as its https address, a flyer-cut data: picture as its page asset key + box, re-cut on the other phone; older cut pictures get their box found once via hotspots). Untrusted on the way in: fields validated, 200 items / 30k chars / 300 KB unpacked caps |
 | `cartShare.js` | `shareLink`: the link ALONE to the share sheet (no text — owner 2026-11-21), else copy it |
 | `cartQuickAdd.js` / `quickAddCatalog.js` / `quickIcons.js` | Quick add by typing or by department tiles (any product, priced or not). EVERY item has its OWN icon (owner 2026-11-21 fruits, 2026-11-22 the rest; 111 items, none shared, test-enforced): its emoji (kept to Unicode ≤12 so older phones show it), or a flat drawing (`svg:<name>` → quickIcons.js, 56 drawings: fruits like rutab/guava/fig, packaged goods like laban/long-life milk/ghee/tuna/detergent, Arabic coffee dallah) where no emoji fits or one is taken; the cart shows the catalog's current icon by id, so older lines update |
-| `priceAlerts.js` | The Alerts tab (Price Alert v5) + the watch dialog + nav badge: alerts first (new marked, ended marked), then questions (yes / not this), then watches with their per-item target, best price now, store states, compare list, pause / edit target / check now / delete; link a second device; opt-in push (hidden without the VAPID key). Engine base `PRICE_ALERTS_ENGINE` (`brochure.js`; a localhost-only override for staging) |
+| `priceAlerts.js` | The Alerts tab (Price Alert v5) + the watch dialog + nav badge: alerts still on first (new marked; today's price from the engine's `now` when sent), ended ones folded under "Ended alerts (N)" with only Hide, then questions (yes / not this), then watches with their per-item target, best price now, store states, compare list, pause / edit target / check now / delete; link a second device; opt-in push (hidden without the VAPID key). Engine base `PRICE_ALERTS_ENGINE` (`brochure.js`; a localhost-only override for staging) |
 | `profile.js` | Local profile (`lsa.profile.v1`): silent per-browser identity created at boot, owns ALL user `lsa.*` data (adopted in place, no key renames); `profileGet/profileSet` JSON slots (`lsa.profile.data.*`) for future personalization |
 | `server.js` (root) | Zero-dependency local static server → http://localhost:5173 |
 

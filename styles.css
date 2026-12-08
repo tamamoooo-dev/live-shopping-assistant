@@ -3718,13 +3718,18 @@ html[lang="ar"] .watch-row.is-compact .watch-name { text-align: right; }
   box-shadow: var(--shadow-sm); padding: 10px 12px;
 }
 .pa-alert.is-new { box-shadow: 0 0 0 2px var(--brand-ring), var(--shadow-sm); }
-.pa-alert.is-ended { opacity: 0.7; }
+.pa-alert.is-ended { box-shadow: none; background: var(--surface-2); opacity: 0.85; padding: 8px 12px; }
+.pa-alert.is-ended .pa-actions { margin-top: 2px; }
+.pa-alert.is-ended .pa-btn { min-height: 28px; padding: 3px 10px; font-size: 12px; }
+.pa-ended { margin-top: 10px; }
+.pa-ended-title { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--muted); padding: 6px 2px; }
+.pa-ended-hint { margin: 2px 2px 8px; font-size: 12px; color: var(--muted); }
 .pa-alert-text, .pa-q-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
 .pa-value { font-size: 14px; }
 .pa-value strong { color: var(--good); }
-.pa-alert.is-ended .pa-value strong { color: var(--muted); }
 .pa-tag { flex: none; font-size: 11px; font-weight: 800; border-radius: var(--pill); padding: 1px 7px; background: var(--good-soft); color: var(--good); }
 .pa-tag-close { background: var(--warn-soft); color: var(--warn); }
+.pa-tag-ended { background: var(--surface); color: var(--muted); }
 .pa-q { border-inline-start: 4px solid var(--brand-2); }
 .pa-q p { margin: 0; }
 .pa-q-ask { font-size: 12px; color: var(--muted); }

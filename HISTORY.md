@@ -8110,3 +8110,25 @@ rollback `1f222570`):
   body). Engine version `ec52e3eb` (`3e01a44` plus the key) serves the
   matching key at `/price-alerts/push-key`. `/price-alerts/ops` reports
   push on, and the live Alerts tab shows "Tell me on this device".
+
+**The 2026-12-08 ended-alerts fix** (the owner: greyed alerts, and their
+links show another price):
+- The greyed cards were the old v4 alerts, carried over as ended history
+  (11–25 Nov). They still wore "At your target" with Open the deal and Add
+  to cart, so the link opened today's price. Live D1 then: Tamimi tuna 8.50
+  (card 6.00), Panda Uno 6+2 13.99 = 1.75 a roll (card 10.00 = 1.25), Amazon
+  tuna with no price. The cards also said "pays 10.00 for one piece": v4
+  never kept the pack.
+- App: only alerts still on are listed. Ended ones (v4's and v5's) fold
+  under "Ended alerts (N)", closed, as "was {value} at {store} · {date}",
+  with a line that the deal is over and today's prices sit under each
+  watch. Their only action is Hide. With nothing on, the tab says "No deal
+  is on right now".
+- The same symptom could reach a live alert: it kept the price it was
+  raised at while its listing moved within the target, a second "lower" on
+  one listing reused the first one's id (dropped, push too), and a "close"
+  alert never ended on price. The engine part answers each: `GET
+  /price-alerts` sends `now` (price, per item, pack, check time) for every
+  live alert; a newer alert on the same listing ends the older one; a
+  "lower" alert id carries its value; a close alert ends above the close
+  line. The app shows `now` when it is there.

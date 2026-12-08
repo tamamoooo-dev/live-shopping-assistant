@@ -279,7 +279,7 @@ export async function initAlertsPage(force = false) {
   const rerender = () => initAlertsPage(true);
 
   if (data.questions.length) root.appendChild(questionsSection(data.questions, watchById, rerender));
-  root.appendChild(alertsSection(data.alerts, watchById, rerender));
+  root.appendChild(alertsSection(data.alerts, watchById));
   root.appendChild(watchesSection(data, rerender));
   root.appendChild(devicesSection(data, rerender));
 
@@ -356,69 +356,137 @@ function linkButton(href, text) {
 }
 
 // --- alerts -------------------------------------------------------------------------
+// Deals that are still on, at the price their link opens today (the engine's
+// `now`: the listing as last read, and when). An ended alert is history: it is
+// folded away under them as "was {value}", with no Open or Add to cart. Its
+// link would open today's price, not the alert's (2026-12-08: the owner opened
+// three old alerts and found 8.50 for 6.00, 13.99 for 10.00, and no price).
 
-function alertsSection(alerts, watchById, rerender) {
+// The pack an alert did not keep (the old alerts): price ÷ per-item value when
+// that is a whole number of items, else one.
+export function packOf(price, value) {
+  const n = Number(price) / Number(value);
+  return Number.isFinite(n) && n >= 1 && Math.abs(n - Math.round(n)) < 0.02 ? Math.round(n) : 1;
+}
+
+// What a live alert's card shows: today's numbers when the engine has them.
+export function alertNumbers(a) {
+  const cur = a.now && Number.isFinite(a.now.value) && a.now.value > 0 ? a.now : null;
+  const value = cur ? cur.value : a.value;
+  const price = cur ? cur.price : a.price;
+  return { value, price, pack: (cur ? cur.pack : a.pack) || packOf(price, value), checkedAt: cur?.checkedAt || null };
+}
+
+function alertsSection(alerts, watchById) {
   const sec = el('section', 'pa-section');
   sec.appendChild(sectionHead(t('pa.alerts.title')));
-  if (!alerts.length) {
-    sec.appendChild(el('p', 'alerts-empty', t('pa.alerts.none')));
-    return sec;
+  const on = alerts.filter((a) => !a.endedAt);
+  const ended = alerts.filter((a) => a.endedAt);
+  if (on.length) {
+    const list = el('div', 'pa-list');
+    for (const a of on) list.appendChild(alertRow(a, watchById.get(a.watchId)));
+    sec.appendChild(list);
+  } else {
+    sec.appendChild(el('p', 'alerts-empty', t(ended.length ? 'pa.alerts.noneOn' : 'pa.alerts.none')));
   }
-  const list = el('div', 'pa-list');
-  for (const a of alerts) list.appendChild(alertRow(a, watchById.get(a.watchId), rerender));
-  sec.appendChild(list);
+  if (ended.length) sec.appendChild(endedFold(ended, watchById));
   return sec;
 }
 
-function alertRow(a, w, rerender) {
+function alertRow(a, w) {
   const item = w?.product?.item || null;
-  const row = el('article', `pa-alert${a.seen ? '' : ' is-new'}${a.endedAt ? ' is-ended' : ''}`);
+  const n = alertNumbers(a);
+  const row = el('article', `pa-alert${a.seen ? '' : ' is-new'}`);
   // A listing without a picture (a browser check, some flyers) shows the watch's.
   row.appendChild(thumb(a.image || w?.product?.image || null));
   const text = el('div', 'pa-alert-text');
-  const tag = el('span', `pa-tag pa-tag-${a.kind}`, t(`pa.kind.${a.kind}`));
   const l1 = el('p', 'pa-l1');
-  l1.appendChild(tag);
+  l1.appendChild(el('span', `pa-tag pa-tag-${a.kind}`, t(`pa.kind.${a.kind}`)));
   l1.appendChild(bdi(a.name, 'pa-name'));
   text.appendChild(l1);
   const value = el('p', 'pa-value');
-  value.appendChild(el('strong', null, perItem(a.value, item)));
+  value.appendChild(el('strong', null, perItem(n.value, item)));
   value.append(` ${t('pa.at', { store: storeName(a.store) })}`);
   text.appendChild(value);
-  const l2 = el('p', 'pa-l2');
   const bits = [];
-  if (a.price != null) bits.push(t('pa.pays', { price: money(a.price), pack: packText(a.pack || 1, item) }));
+  if (n.price != null) bits.push(t('pa.pays', { price: money(n.price), pack: packText(n.pack, item) }));
   if (a.targetEach != null) bits.push(t('pa.targetIs', { price: money(a.targetEach) }));
-  const old = String(a.note || '').startsWith('v4');
-  if (!old) bits.push(a.endedAt ? t('pa.alerts.ended', { date: fmtDate(a.endedAt) }) : t('pa.alerts.on'));
-  bits.push(fmtDate(a.observedAt));
-  if (old) bits.push(t('pa.alerts.old'));
-  l2.textContent = bits.filter(Boolean).join(' · ');
-  text.appendChild(l2);
+  if (n.checkedAt) bits.push(t('pa.alerts.onChecked', { date: fmtDate(n.checkedAt) }));
+  else bits.push(t('pa.alerts.on'), fmtDate(a.observedAt));
+  text.appendChild(el('p', 'pa-l2', bits.filter(Boolean).join(' · ')));
   if (a.status === 'doubtful') text.appendChild(el('p', 'pa-doubt', t('pa.alerts.doubtful')));
   const acts = el('div', 'pa-actions');
   if (a.link) acts.appendChild(linkButton(a.link, t('pa.alerts.open')));
   const cart = button('pa-btn', t('pa.alerts.cart'), () => {
     addToCart({
-      id: `pa:${a.key || a.id}`, store: a.store, name: a.name, size: packText(a.pack || 1, item) || null,
-      price: a.price, currency: a.currency || 'SAR', image: a.image || null, sourceUrl: a.link || null,
+      id: `pa:${a.key || a.id}`, store: a.store, name: a.name, size: packText(n.pack, item) || null,
+      price: n.price, currency: a.currency || 'SAR', image: a.image || null, sourceUrl: a.link || null,
     });
     cart.textContent = t('pa.alerts.added');
     cart.disabled = true;
   });
   acts.appendChild(cart);
-  const hide = button('pa-btn pa-quiet', t('pa.alerts.hide'), async () => {
-    hide.disabled = true;
-    await hidePriceAlert(a.id);
-    const list = row.parentElement;
-    row.remove();
-    // The last one hidden: the section says so, as it does on the next visit.
-    if (list && !list.querySelector('.pa-alert')) list.replaceWith(el('p', 'alerts-empty', t('pa.alerts.none')));
-  });
-  acts.appendChild(hide);
+  acts.appendChild(hideButton(a, row));
   text.appendChild(acts);
   row.appendChild(text);
   return row;
+}
+
+function endedFold(ended, watchById) {
+  const fold = el('details', 'pa-ended');
+  fold.appendChild(el('summary', 'pa-ended-title', t('pa.alerts.endedTitle', { count: ended.length })));
+  fold.appendChild(el('p', 'pa-ended-hint', t('pa.alerts.endedHint')));
+  const list = el('div', 'pa-list');
+  for (const a of ended) list.appendChild(endedRow(a, watchById.get(a.watchId)));
+  fold.appendChild(list);
+  return fold;
+}
+
+function endedRow(a, w) {
+  const item = w?.product?.item || null;
+  const row = el('article', 'pa-alert is-ended');
+  const text = el('div', 'pa-alert-text');
+  const l1 = el('p', 'pa-l1');
+  l1.appendChild(el('span', 'pa-tag pa-tag-ended', t('pa.alerts.endedTag')));
+  l1.appendChild(bdi(a.name, 'pa-name'));
+  text.appendChild(l1);
+  const bits = [t('pa.alerts.was', { value: perItem(a.value, item), store: storeName(a.store) }), fmtDate(a.observedAt)];
+  // The old alerts were all filed as ended when they were raised.
+  if (a.endedAt && a.endedAt !== a.observedAt) bits.push(t('pa.alerts.ended', { date: fmtDate(a.endedAt) }));
+  text.appendChild(el('p', 'pa-l2', bits.filter(Boolean).join(' · ')));
+  if (a.status === 'doubtful') text.appendChild(el('p', 'pa-doubt', t('pa.alerts.doubtful')));
+  const acts = el('div', 'pa-actions');
+  acts.appendChild(hideButton(a, row));
+  text.appendChild(acts);
+  row.appendChild(text);
+  return row;
+}
+
+function hideButton(a, row) {
+  const hide = button('pa-btn pa-quiet', t('pa.alerts.hide'), async () => {
+    hide.disabled = true;
+    await hidePriceAlert(a.id);
+    const sec = row.closest('.pa-section');
+    row.remove();
+    if (sec) tidyAlerts(sec);
+  });
+  return hide;
+}
+
+// After a hide: an emptied list or fold goes, and the section says what is
+// left, as it does on the next visit.
+function tidyAlerts(sec) {
+  const fold = sec.querySelector('.pa-ended');
+  if (fold) {
+    const left = fold.querySelectorAll('.pa-alert').length;
+    if (left) fold.querySelector('summary').textContent = t('pa.alerts.endedTitle', { count: left });
+    else fold.remove();
+  }
+  const text = t(sec.querySelector('.pa-ended') ? 'pa.alerts.noneOn' : 'pa.alerts.none');
+  const list = sec.querySelector(':scope > .pa-list');
+  if (list && !list.querySelector('.pa-alert')) list.replaceWith(el('p', 'alerts-empty', text));
+  const empty = sec.querySelector(':scope > .alerts-empty');
+  if (empty) empty.textContent = text;
 }
 
 // --- watches ------------------------------------------------------------------------
