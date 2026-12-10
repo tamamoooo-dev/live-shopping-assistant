@@ -1,16 +1,17 @@
-// priceAlertBrowser.test.mjs — Lulu and Carrefour on Check now, read by the
+// priceAlertBrowser.test.mjs — Lulu, Carrefour and noon.com on Check now, read by the
 // owner's own browser: the search words, what goes to the engine, when a store
 // stops, and the line the card shows. The browser and the engine are stubs.
 import assert from 'node:assert/strict';
 import {
-  BROWSER_CHECK_STORES, BROWSER_QUERIES, browserQueries, observedRow, checkStore, checkWatchInBrowser,
+  BROWSER_CHECK_STORES, ENGINE_BLIND_STORES, BROWSER_QUERIES, browserQueries, observedRow, checkStore, checkWatchInBrowser,
 } from './priceAlertBrowser.js';
 import { browserResultText, checkedLong } from './priceAlerts.js';
 
 let passed = 0;
 const eq = (a, b, m) => { assert.deepEqual(a, b, m); passed += 1; };
 
-eq(BROWSER_CHECK_STORES, ['lulu', 'carrefour'], 'the two stores that refuse the engine');
+eq(BROWSER_CHECK_STORES, ['lulu', 'carrefour', 'noon'], 'the three stores that refuse the engine (noon = www.noon.com)');
+eq(ENGINE_BLIND_STORES, ['lulu', 'carrefour'], 'Noon keeps its own chip: the engine reads Noon Minutes');
 eq(BROWSER_QUERIES, 3, 'three words per store');
 
 // --- the words ------------------------------------------------------------------
@@ -33,6 +34,8 @@ eq(observedRow({ ...luluResult, name: '   ' }, 'q'), null, 'no name: not sent');
 eq(observedRow({ ...luluResult, id: '' }, 'q'), null, 'no id: not sent');
 eq(observedRow({ ...luluResult, oldPrice: 9 }, 'q').oldPrice, null, 'an "old price" under the price is not one');
 eq(observedRow({ ...luluResult, currency: '', link: '', image: null }, 'q').currency, 'SAR', 'riyals unless said');
+eq([observedRow({ ...luluResult, inStock: false }, 'q').inStock, 'inStock' in observedRow({ ...luluResult, inStock: 'x' }, 'q')], [false, false],
+  'noon.com\'s in-stock goes with the listing, only when it is said');
 
 // --- one store ----------------------------------------------------------------------
 const refused = () => Object.assign(new Error('Lulu refuses automated requests.'), { blocked: true });
@@ -86,15 +89,15 @@ s = stubs({ one: [r1] }, { error: 'This watch is paused.', status: 409 });
 out = await checkStore('lulu', 'w1', ['one'], s);
 eq(out, { store: 'lulu', state: 'error', error: 'This watch is paused.' }, 'the engine refused the post');
 
-// --- one watch, both stores -------------------------------------------------------------
-const plan = async () => ({ stores: ['lulu', 'carrefour'], max: 300, watches: [{ id: 'w1', queries: ['اونو مناديل مطبخ', 'Uno'] }] });
+// --- one watch, every browser store -------------------------------------------------------
+const plan = async () => ({ stores: ['lulu', 'carrefour', 'noon'], max: 300, watches: [{ id: 'w1', queries: ['اونو مناديل مطبخ', 'Uno'] }] });
 s = stubs({ Uno: [r1], 'اونو مناديل مطبخ': [r2] });
 const heard = [];
 out = await checkWatchInBrowser({ id: 'w1', searchExtra: null, product: { name: 'x' } }, { onStore: (r) => heard.push(r.store), deps: { ...s, plan } });
 eq(out.queries, ['اونو مناديل مطبخ', 'Uno'], 'the engine\'s words for this watch');
-eq(out.results.map((r) => [r.store, r.state]), [['lulu', 'ok'], ['carrefour', 'ok']], 'both stores read');
-eq([...heard].sort(), ['carrefour', 'lulu'], 'each store reported as it finished');
-eq(s.posted.map((p) => p.store).sort(), ['carrefour', 'lulu'], 'one post per store');
+eq(out.results.map((r) => [r.store, r.state]), [['lulu', 'ok'], ['carrefour', 'ok'], ['noon', 'ok']], 'every store read');
+eq([...heard].sort(), ['carrefour', 'lulu', 'noon'], 'each store reported as it finished');
+eq(s.posted.map((p) => p.store).sort(), ['carrefour', 'lulu', 'noon'], 'one post per store');
 
 // Read side by side, sent one at a time: two judgings of one watch at once
 // would each write over the other's result.
@@ -107,7 +110,7 @@ eq(s.posted.map((p) => p.store).sort(), ['carrefour', 'lulu'], 'one post per sto
     observe: async () => { sending += 1; sendingMax = Math.max(sendingMax, sending); await sleep(15); sending -= 1; return { counts: {}, alerted: [] }; },
   };
   const both = await checkWatchInBrowser({ id: 'w1', searchExtra: null }, { deps });
-  eq([readingMax, sendingMax, both.results.map((r) => r.state)], [2, 1, ['ok', 'ok']], 'both stores read at once; one post at a time');
+  eq([readingMax, sendingMax, both.results.map((r) => r.state)], [3, 1, ['ok', 'ok', 'ok']], 'the stores read at once; one post at a time');
 }
 
 s = stubs({ 'Goody Tenderina': [r1] });
@@ -126,6 +129,8 @@ eq(browserResultText({ store: 'lulu', state: 'ok', read: 5, counts: { match: 1, 
 eq(browserResultText({ store: 'carrefour', state: 'failed' }), 'Carrefour: could not be read; try again later', 'failed');
 eq(browserResultText({ store: 'lulu', state: 'error', error: 'This watch is paused.' }), 'Lulu: This watch is paused.', 'engine error');
 eq(browserResultText({ store: 'lulu', state: 'stopped' }).startsWith('Lulu: '), true, 'stopped: the browser\'s reason');
+eq(browserResultText({ store: 'noon', state: 'ok', read: 50, counts: { match: 1 }, alerted: [] }),
+  'noon.com in your browser: 50 read · same product: 1', 'noon.com by its own name, apart from Noon Minutes');
 
 // --- "still on" only while the reading is recent ---------------------------------------------
 const now = Date.parse('2026-12-08T12:00:00Z');

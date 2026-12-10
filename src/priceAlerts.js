@@ -25,7 +25,7 @@ import { t, getLang } from './i18n.js';
 import { addToCart } from './cart.js';
 import { adoptProfileId, getProfile } from './profile.js';
 import { openRelayDialog, relayKey, relayNote } from './browserRelay.js';
-import { BROWSER_CHECK_STORES, BROWSER_FRESH_MS, checkWatchInBrowser } from './priceAlertBrowser.js';
+import { BROWSER_CHECK_STORES, BROWSER_FRESH_MS, ENGINE_BLIND_STORES, checkWatchInBrowser } from './priceAlertBrowser.js';
 import { flyerLinkOffer, openFlyerLink } from './flyerLink.js';
 import { QUICK_ITEMS } from './quickAddCatalog.js';
 import { iconNode } from './quickIcons.js';
@@ -174,6 +174,9 @@ const storeName = (id) => {
   const known = storeLabel(id);
   return known && known !== id ? known : `@${id}`;
 };
+// A browser store's name: noon.com is Noon's marketplace, read in the owner's
+// browser, apart from the engine's own Noon (Noon Minutes), whose chip stays.
+const browserStoreName = (id) => (id === 'noon' ? 'noon.com' : storeName(id));
 
 // --- the badge (top bar + tab bar) -----------------------------------------------
 
@@ -570,7 +573,7 @@ export function packOf(price, value) {
 }
 
 // A reading older than a round and an hour (the rounds are 12 hours apart).
-// Lulu and Carrefour are read only when the owner checks, so a deal found
+// Lulu, Carrefour and noon.com are read only when the owner checks, so a deal found
 // there may not have been looked at since: its card then says "last checked",
 // not "still on".
 const CHECKED_LONG_MS = 13 * 60 * 60 * 1000;
@@ -698,8 +701,8 @@ function endedRow(a, w, rerender) {
 // --- "Watch again" on an ended alert ------------------------------------------------
 // The owner, 2026-12-08: "i want add it to watch again". An ended alert's
 // product is still on the watch list (deleting a watch deletes its alerts):
-// Watch again checks the stores again now, the owner's browser reading Lulu
-// and Carrefour first as Check now does; a paused watch is resumed. The alert
+// Watch again checks the stores again now, the owner's browser reading Lulu,
+// Carrefour and noon.com first as Check now does; a paused watch is resumed. The alert
 // stays in the history: a new one comes when the price is back at the target.
 
 // The watches watched again, and what their rows say, across a redraw.
@@ -746,8 +749,8 @@ function againButton(a, w, row, rerender) {
     let text;
     let news = false;
     if (paused) {
-      // Resuming asks the engine to check within minutes. Lulu and Carrefour
-      // wait for Check now: read at once, the two checks could write over
+      // Resuming asks the engine to check within minutes. Lulu, Carrefour and
+      // noon.com wait for Check now: read at once, the two checks could write over
       // each other's result.
       const res = await updatePriceAlert(w.id, { status: 'active' });
       if (!res || res.error) { fail(res?.error); return; }
@@ -875,14 +878,15 @@ async function watchDetails(w, more, rerender, lines = null) {
   bestBox.appendChild(el('p', 'pa-muted', t('pa.loading')));
   more.appendChild(bestBox);
 
-  // Per-store status. Lulu and Carrefour refuse the engine, so their chips say
-  // when the owner's own browser last read them (Check now), not "blocks".
+  // Per-store status. Lulu, Carrefour and noon.com refuse the engine, so their
+  // browser chips say when the owner's own browser last read them (Check now),
+  // not "blocks". Noon also keeps its own chip: the engine reads Noon Minutes.
   const stores = el('div', 'pa-stores');
   const browserBox = el('div', 'pa-browser');
   const paintStores = () => {
     stores.textContent = '';
     for (const [id, s] of Object.entries(w.stores || {})) {
-      if (id.startsWith('browser:') || BROWSER_CHECK_STORES.includes(id)) continue;
+      if (id.startsWith('browser:') || ENGINE_BLIND_STORES.includes(id)) continue;
       const label = id === 'flyers' ? t('pa.store.flyers') : id === 'minimarts' ? t('pa.store.minimarts') : storeName(id);
       const chip = el('span', `pa-store pa-store-${s.state}`, `${label} ${t(`pa.storeState.${s.state}`)}`);
       if (s.at) chip.title = fmtDate(s.at);
@@ -958,7 +962,7 @@ async function watchDetails(w, more, rerender, lines = null) {
   });
   const check = button('pa-btn', t('pa.watch.check'), async () => {
     check.disabled = true;
-    // Lulu and Carrefour first, in the owner's own browser. The engine's own
+    // Lulu, Carrefour and noon.com first, in the owner's own browser. The engine's own
     // check (within a minute) then starts from what they found: two judgings
     // of one watch at once would each write over the other's result.
     const found = relayKey() ? await browserCheck(w, browserBox) : null;
@@ -1012,21 +1016,21 @@ function ticksForm(w, rerender) {
   return form;
 }
 
-// --- Lulu and Carrefour: the owner's own browser, on Check now ------------------------
-// Both stores refuse the engine (priceAlertBrowser.js). Their chips say when
+// --- Lulu, Carrefour, noon.com: the owner's own browser, on Check now -----------------
+// They refuse the engine (priceAlertBrowser.js). Their chips say when
 // the owner's browser last read them; Check now reads them again.
 
 function browserChip(store, s, now = Date.now()) {
   const at = Date.parse(s?.at || '');
   // The store's Latin name is isolated: in Arabic the date's day would
   // otherwise join it ("8 ✓ Lulu ديسمبر").
-  const vars = { store: `\u2068${storeName(store)}\u2069`, date: fmtDate(s?.at) };
+  const vars = { store: `\u2068${browserStoreName(store)}\u2069`, date: fmtDate(s?.at) };
   if (Number.isFinite(at) && now - at <= BROWSER_FRESH_MS) return el('span', 'pa-store pa-store-ok', t('pa.browserChip.ok', vars));
   if (Number.isFinite(at)) return el('span', 'pa-store pa-store-partial', t('pa.browserChip.old', vars));
   return el('span', 'pa-store pa-store-idle', t(relayKey() ? 'pa.browserChip.press' : 'pa.browserChip.setup', vars));
 }
 
-// How the two stores are checked, or the way to connect the browser.
+// How the browser stores are checked, or the way to connect the browser.
 function browserHow() {
   const box = el('div', 'pa-browser-how');
   const on = Boolean(relayKey());
@@ -1046,7 +1050,7 @@ function browserLines(lines) {
 }
 
 // One store's line after a check.
-export function browserResultText(r, name = storeName(r.store)) {
+export function browserResultText(r, name = browserStoreName(r.store)) {
   if (r.state === 'ok') {
     const c = r.counts || {};
     const bits = [t('pa.browser.read', { store: name, count: r.read })];
@@ -1071,7 +1075,7 @@ async function browserCheck(w, box) {
   const list = el('div', 'pa-browser-lines');
   const line = new Map();
   for (const store of BROWSER_CHECK_STORES) {
-    const p = el('p', 'pa-browser-line is-reading', t('pa.browser.reading', { store: storeName(store) }));
+    const p = el('p', 'pa-browser-line is-reading', t('pa.browser.reading', { store: browserStoreName(store) }));
     line.set(store, p);
     list.appendChild(p);
   }

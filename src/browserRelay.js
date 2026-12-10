@@ -17,8 +17,12 @@ import { profileGet, profileSet } from './profile.js';
 
 const CONNECTOR_BASE = 'https://shopping-connector.tamamoooo.workers.dev';
 export const RELAY_HEADER = 'X-Relay-Key';
-// Stores the extension can read.
+// Stores the live search offers the browser for (they refuse the connector).
 export const RELAY_STORES = new Set(['lulu', 'carrefour']);
+// Every store the extension can read: also noon.com, read only for a price
+// alert's Check now (the live search's Noon is Noon Minutes, which the
+// connector reads itself).
+const BROWSER_READ_STORES = new Set([...RELAY_STORES, 'noon']);
 const STATES = new Set(['offline', 'refused', 'stopped', 'paused', 'busy', 'timeout', 'no-price', 'error']);
 
 // The code as people type it: any case, dashes or spaces, 0 for O, 1 for I.
@@ -53,7 +57,7 @@ export function setRelayKey(raw) {
 // One short line for a blocked store: what the owner can do, or why their
 // browser did not answer. null for a store the extension cannot read.
 export function relayNote(store) {
-  if (!RELAY_STORES.has(store)) return null;
+  if (!BROWSER_READ_STORES.has(store)) return null;
   if (!relayKey()) return t('relay.offer');
   const state = last.get(store);
   return state ? t(`relay.state.${state}`) : null;

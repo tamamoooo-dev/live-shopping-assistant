@@ -1,15 +1,17 @@
-// priceAlertBrowser.js — Lulu and Carrefour for price alerts, read by the
-// owner's own Chrome when the owner presses Check now.
+// priceAlertBrowser.js — Lulu, Carrefour and noon.com for price alerts, read
+// by the owner's own Chrome when the owner presses Check now.
 //
-// Neither store answers a server. Lulu's firewall refuses the engine (HTTP
-// 403 on every request, checked again 2026-12-08) and Carrefour sends a server
-// an empty page. So the engine's rounds never see them: the watch card said
-// "Lulu (blocks checks)" and had no Carrefour at all. Both stores answer the
-// owner's Chrome, and "use my browser" (browserRelay.js) already runs the
+// None of them answers a server. Lulu's firewall refuses the engine (HTTP
+// 403 on every request, checked again 2026-12-08), Carrefour sends a server
+// an empty page, and Noon's marketplace (www.noon.com) refuses servers: the
+// engine's own Noon is Noon Minutes, which missed a noon.com price the owner
+// found (2026-12-10). So the engine's rounds never see them. All three answer
+// the owner's Chrome, and "use my browser" (browserRelay.js) already runs the
 // owner's own searches there. A press of Check now on a watch does the same
 // with the watch's search words, and sends what came back to the engine
 // (POST /price-alerts/observe). The engine judges each listing as it judges
-// every store's, and may alert.
+// every store's, and may alert. noon.com rows are the engine's `br:noon:…`,
+// apart from its Noon Minutes rows.
 //
 // The owner's rule (2026-11-12): only a search the owner starts runs in that
 // browser. So this runs only from the button: never on a timer, never for the
@@ -18,9 +20,13 @@
 
 import { luluProvider } from './providers/lulu.js';
 import { carrefourProvider } from './providers/carrefour.js';
+import { noonBrowserProvider } from './providers/noonBrowser.js';
 import { priceAlertObservePlan, observePriceAlert } from './brochure.js';
 
-export const BROWSER_CHECK_STORES = ['lulu', 'carrefour'];
+export const BROWSER_CHECK_STORES = ['lulu', 'carrefour', 'noon'];
+// The stores the engine never reads itself (their only chip is the browser's).
+// Noon is not one: the engine reads Noon Minutes, and its chip stays.
+export const ENGINE_BLIND_STORES = ['lulu', 'carrefour'];
 // Search words per store for one watch (the engine's rounds use up to four).
 // The extension allows 30 searches in 10 minutes.
 export const BROWSER_QUERIES = 3;
@@ -29,7 +35,7 @@ const MAX_OBSERVED = 300;
 // How long one browser reading counts as today's price (watchObserve.js).
 export const BROWSER_FRESH_MS = 12 * 60 * 60 * 1000;
 
-const PROVIDERS = { lulu: luluProvider, carrefour: carrefourProvider };
+const PROVIDERS = { lulu: luluProvider, carrefour: carrefourProvider, noon: noonBrowserProvider };
 const searchStore = (store, query) => PROVIDERS[store].strategies[0].run(query);
 
 // The search words: the owner's own extra words first, then the engine's.
@@ -61,6 +67,8 @@ export function observedRow(r, query) {
     currency: textOrNull(r.currency) || 'SAR',
     link: textOrNull(r.link),
     image: textOrNull(r.image),
+    // noon.com says whether it can be bought now (an unbuyable listing is no deal).
+    ...(typeof r.inStock === 'boolean' ? { inStock: r.inStock } : {}),
     query,
   };
 }
@@ -111,8 +119,8 @@ export async function checkStore(store, watchId, queries, deps = {}) {
   return sendReading(store, watchId, await readStore(store, queries, deps.search), deps.observe);
 }
 
-// Both stores for one watch. The browser reads them side by side (the
-// extension answers both at once); the readings go to the engine one at a
+// Every browser store for one watch. The browser reads them side by side
+// (the extension answers them at once); the readings go to the engine one at a
 // time, each judged from the watch as the one before left it (two judgings of
 // one watch at once would each write over the other's result). `onStore`
 // hears each store's result as it comes.
