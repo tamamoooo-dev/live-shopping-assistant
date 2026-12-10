@@ -8,9 +8,10 @@ Alerts tab, rebuilt from scratch after an audit of v4's gaps:
 - **Design:** `brochure-engine/PRICE-ALERT.md`, the authority. Its §6.1 and
   §7.5 changed on 2026-12-08: questions only for listings that name the
   brand, the target bounds "too low", and questions end by themselves.
-- **Live:** engine `851b1b0` = Worker `62ad793e` (2026-12-08 19:02 UTC:
-  the ops judge card + the Home overview fix; rollback `a7db8616` =
-  `9452240`, 16:02 UTC, with the push key), app `059485e` (version pa10).
+- **Live:** engine `4b0b8c3` = Worker `f69a94ca` (2026-12-10: noon.com is a
+  browser store, HISTORY §76; rollback `62ad793e` = `851b1b0`, the ops judge
+  card + Home overview fix; then `a7db8616` = `9452240` with the push key),
+  connector `eda186bb` (rollback `c2183193`), app `0b4a7a0` (`noon1`).
 - **Per kg, litre or piece + ticks: LIVE** (2026-12-08, owner: "Yes,
   deploy"; HISTORY §75 addendum; PRICE-ALERT.md §3.1, §5.2 rungs 8b and 10b,
   §6, §8.4). The 8 watches were moved by
@@ -183,6 +184,8 @@ reading-check helper, verification, and snapshot refresh procedure.
 >   - The listings get the same rules and two-vote judge, and the price
 >     stands 12 hours.
 >   - It runs on request only, never on a timer, and stops at any challenge.
+>   - **noon.com joined on 2026-12-10 (HISTORY §76):** the marketplace, not
+>     Noon Minutes; rows `br:noon:<sku>`, apart from the online `on:noon:`.
 > - **Mini marts (2026-11-04, HISTORY §69):**
 >   - What: shops' public Snapchat stories (`snapchat.com/add/<user>`, no
 >     account), read on the `*/2` tick every 2 h.
@@ -579,8 +582,9 @@ identities unseen >365 days are pruned with their points.
   min, single use) joins a second device.
 - **Web Push:** opt-in and payload-free. The `VAPID_PRIVATE_JWK` secret
   has been set since 2026-12-08.
-- **Lulu/Carrefour:** a browser check on request (`/watches/observe` forwards
-  to `/price-alerts/observe`).
+- **Lulu, Carrefour, noon.com:** a browser check on request (the app's Check
+  now through the relay, or `/watches/observe`, which forwards to
+  `/price-alerts/observe`).
 - ⚠️ **Never weaken:** a re-ask is never a second chance at a yes. A conflict
   rule ships only with 0 vetoes on the live matches. The `use` group
   (2026-12-08) rejected 53 listings and vetoed 0 matches.

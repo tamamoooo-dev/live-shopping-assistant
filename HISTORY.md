@@ -8230,3 +8230,33 @@ deployed yet), app `059485e` (pa10, live):
   answers (nothing sent): ticks saved as `{match}`, create sends the
   target per kg, the old engine's answers draw exactly as before. App tests
   all pass.
+
+
+## 76. noon.com in the browser check, next to Lulu and Carrefour (2026-12-10)
+
+- Why: the owner saw a Noon price of 24.95 that no alert caught. The
+  engine's "noon" is Noon Minutes (`minutes.noon.com`); noon.com, the
+  marketplace, is another catalogue with other sellers, and it refuses
+  servers (Akamai). Which product was 24.95 was not identified: no watched
+  product showed it on noon.com from a Riyadh location.
+- noon.com's search page carries a TanStack Start payload (`$tsr-stream-barrier`);
+  a product is an object with `catalog_sku`, `sku`, `brand`, `name`,
+  `price` (list), `sale_price` (now), `url`, `image_url`, `is_buyable`,
+  `stock`, `key_highlights` (the size). 50 a search, under 1.3 s.
+- Connector `eda186bb` (`4b0b8c3`): `/search?provider=noon&via=browser`
+  goes straight to the owner's browser through the relay; a plain Noon
+  search stays Noon Minutes. Relay extension 1.3.0 reads noon.com
+  (`readNoon`); 401/403/429 or a challenge page stops, never retried.
+- Engine `f69a94ca` (`4b0b8c3`): noon is a browser store, host
+  `www.noon.com`, rows `br:noon:<sku>` (12 h, judged like any listing);
+  `check.js` reads noon.com for the Claude-in-Chrome skill and its report
+  reads the v5 answer.
+- App `0b4a7a0`: Check now asks Lulu, Carrefour and noon.com; the online
+  "Noon ✓" chip stays and the browser chip says "noon.com". An answer that
+  did not come through the browser is refused.
+- Proof: one real noon.com fixture (3 products) drives both readers'
+  tests; connector, engine (128 files) and app (34 files) tests pass; the
+  watch card checked in the preview in English and Arabic; live: the
+  engine lists noon among browser stores, the connector asks for the
+  browser code, plain Noon still answers from Minutes. The extension's own
+  noon.com read waits for the owner to reload it (1.3.0).
