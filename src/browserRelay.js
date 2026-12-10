@@ -18,10 +18,11 @@ import { profileGet, profileSet } from './profile.js';
 const CONNECTOR_BASE = 'https://shopping-connector.tamamoooo.workers.dev';
 export const RELAY_HEADER = 'X-Relay-Key';
 // Stores the live search offers the browser for (they refuse the connector).
-export const RELAY_STORES = new Set(['lulu', 'carrefour']);
-// Every store the extension can read: also noon.com, read only for a price
-// alert's Check now (the live search's Noon is Noon Minutes, which the
-// connector reads itself).
+// 'noonweb' is the search store "noon.com" (Noon's marketplace); the search's
+// 'noon' is Noon Minutes, which the connector reads itself.
+export const RELAY_STORES = new Set(['lulu', 'carrefour', 'noonweb']);
+// Every key a browser answer is noted under: also 'noon', the name a price
+// alert's Check now and the engine give noon.com.
 const BROWSER_READ_STORES = new Set([...RELAY_STORES, 'noon']);
 const STATES = new Set(['offline', 'refused', 'stopped', 'paused', 'busy', 'timeout', 'no-price', 'error']);
 

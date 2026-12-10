@@ -186,6 +186,7 @@ reading-check helper, verification, and snapshot refresh procedure.
 >   - It runs on request only, never on a timer, and stops at any challenge.
 >   - **noon.com joined on 2026-12-10 (HISTORY §76):** the marketplace, not
 >     Noon Minutes; rows `br:noon:<sku>`, apart from the online `on:noon:`.
+>     The live search has it too: store `noonweb` "noon.com" after Noon.
 > - **Mini marts (2026-11-04, HISTORY §69):**
 >   - What: shops' public Snapchat stories (`snapchat.com/add/<user>`, no
 >     account), read on the `*/2` tick every 2 h.

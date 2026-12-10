@@ -11,6 +11,7 @@ import { danubeProvider } from './providers/danube.js';
 import { luluProvider } from './providers/lulu.js';
 import { carrefourProvider } from './providers/carrefour.js';
 import { noonProvider } from './providers/noon.js';
+import { noonWebProvider } from './providers/noonBrowser.js';
 import { ninjaProvider } from './providers/ninja.js';
 import { hungerstationProvider } from './providers/hungerstation.js';
 import {
@@ -19,6 +20,9 @@ import {
 
 // The owner's order (2026-11-16): Amazon, Panda, Tamimi, Danube, Carrefour,
 // Lulu, HungerStation, Noon, Ninja. Search puts this week's flyers first.
+// noon.com (2026-12-10) sits right after Noon: Noon is Noon Minutes, read by
+// our server; noon.com is Noon's marketplace, read by the owner's Chrome like
+// Lulu and Carrefour.
 export const ONLINE_STORES = [
   { id: 'amazon', kind: 'online', label: 'Amazon', color: '#f59e0b', provider: amazonProvider },
   { id: 'panda', kind: 'online', label: 'Panda', color: '#16a34a', provider: pandaProvider },
@@ -28,6 +32,7 @@ export const ONLINE_STORES = [
   { id: 'lulu', kind: 'online', label: 'Lulu', color: '#6366f1', provider: luluProvider },
   { id: 'hungerstation', kind: 'online', label: 'HungerStation', color: '#7c2d12', provider: hungerstationProvider },
   { id: 'noon', kind: 'online', label: 'Noon', color: '#eab308', provider: noonProvider },
+  { id: 'noonweb', kind: 'online', label: 'noon.com', color: '#a16207', provider: noonWebProvider },
   { id: 'ninja', kind: 'online', label: 'Ninja', color: '#ec4899', provider: ninjaProvider },
 ];
 

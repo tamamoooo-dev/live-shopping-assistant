@@ -8260,3 +8260,15 @@ deployed yet), app `059485e` (pa10, live):
   engine lists noon among browser stores, the connector asks for the
   browser code, plain Noon still answers from Minutes. The extension's own
   noon.com read waits for the owner to reload it (1.3.0).
+- **Search too (same day).** The 24.95 was Baja mixed nuts 450 g
+  (`N33004755A` and three twins, was 42.78–52.44), a product nobody
+  watched, so the owner had seen it in search, where Noon is Noon Minutes
+  (49.60–54.10). The search now has a store **noon.com** right after Noon
+  (id `noonweb`, so its chip, filter and remembered choice stay apart from
+  Noon Minutes'), read by the owner's Chrome like Lulu and Carrefour
+  (`RELAY_STORES`); no code → "tap to use your own browser". Icon
+  `icons/stores/noonweb.webp` = Noon's logo with a browser-window badge,
+  drawn locally. One search now asks the PC three times (the extension
+  allows 30 a 10 min). Checked in the preview with stubbed browser answers.
+  Known: Noon spells the brand باجا, so a search for "باجة" puts both Noons'
+  Baja listings under "Related products" (it did before noon.com too).

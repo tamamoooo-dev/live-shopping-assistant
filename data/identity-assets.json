@@ -93,6 +93,12 @@
       "kind": "logo",
       "domain": "noon.com"
     },
+    "noonweb": {
+      "file": "icons/stores/noonweb.webp",
+      "source": "icons/stores/noon.webp with a browser-window badge, drawn locally (2026-12-10)",
+      "kind": "reconstructed-logo",
+      "domain": "noon.com"
+    },
     "ninja": {
       "file": "icons/stores/ninja.webp",
       "source": "https://www.google.com/s2/favicons?domain=ananinja.com&sz=128",
