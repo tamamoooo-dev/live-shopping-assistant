@@ -8272,3 +8272,9 @@ deployed yet), app `059485e` (pa10, live):
   allows 30 a 10 min). Checked in the preview with stubbed browser answers.
   Known: Noon spells the brand باجا, so a search for "باجة" puts both Noons'
   Baja listings under "Related products" (it did before noon.com too).
+- **باجة = باجا (same day, owner: "yes make باجة match باجا"):** one
+  wording pair in both matcher mirrors (`SEARCH_WORDINGS`; engine
+  `f86cf06` = Worker `dae269ca`, rollback `f69a94ca`; parity vectors 0
+  cases changed). "باجة مكسرات مشكلة" now puts noon.com's 24.95 listings
+  in the main list (9th and 10th, cheapest first), "باجة" all four; the
+  wrong brand مهباج stays wrong. Flyer search answers both spellings alike.

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { canonicalMatchText,queryTokens,matchStage,unitPrice,referenceQuantity } from './match.js';
 import { flyerListing } from './compare.js';
 import { offerSize } from './viewer/insights.js';
-for(const [a,b] of [['cornflakes','corn flakes'],['sunflower','sun flower'],['dishwashing','dish washing'],['mouthwash','mouth wash'],['almonds','almond'],['diapers','diaper'],['ويفر لواكر','وافر لوكر']]){
+for(const [a,b] of [['cornflakes','corn flakes'],['sunflower','sun flower'],['dishwashing','dish washing'],['mouthwash','mouth wash'],['almonds','almond'],['diapers','diaper'],['ويفر لواكر','وافر لوكر'],['باجة مكسرات','باجا مكسرات']]){
  assert.deepEqual(queryTokens(a),queryTokens(b));
  assert.equal(canonicalMatchText(a),canonicalMatchText(b));
 }
