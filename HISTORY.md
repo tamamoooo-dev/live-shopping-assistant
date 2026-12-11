@@ -8278,3 +8278,14 @@ deployed yet), app `059485e` (pa10, live):
   cases changed). "باجة مكسرات مشكلة" now puts noon.com's 24.95 listings
   in the main list (9th and 10th, cheapest first), "باجة" all four; the
   wrong brand مهباج stays wrong. Flyer search answers both spellings alike.
+- **مشوي = محمص (2026-12-11):** the owner searched "باجا مشوية" (the tin
+  says مشوي BBQ) and still did not see the 24.95. noon.com names that tin
+  "مكسرات مشكلة ومحمصة", and the matcher took مشوية ≠ مشوي ≠ محمصة, so
+  every Baja tin in every store was half a match (Related, behind Baja
+  coffee and tea). Found from Chrome's own cache of the extension's Lulu
+  reads (the queries) plus a replay of noon.com's answer (the tin is
+  noon.com's first hit). One synonym group in both mirrors (`SYNONYMS`:
+  مشوي, مشويه, محمص, محمصه; parity vectors 0 cases changed). "باجا مشوية",
+  "باجة مشوية" and "باجة مكسرات مشكلة مشوية 450 جرام" now put the tin in
+  the main list; unsalted (غير مملحة) stays out. The extension itself was
+  fine: three asks a search, no refusal.
