@@ -8287,5 +8287,14 @@ deployed yet), app `059485e` (pa10, live):
   noon.com's first hit). One synonym group in both mirrors (`SYNONYMS`:
   مشوي, مشويه, محمص, محمصه; parity vectors 0 cases changed). "باجا مشوية",
   "باجة مشوية" and "باجة مكسرات مشكلة مشوية 450 جرام" now put the tin in
-  the main list; unsalted (غير مملحة) stays out. The extension itself was
-  fine: three asks a search, no refusal.
+  the main list; unsalted (غير مملحة) stays out.
+- **…and noon.com turns the owner's Chrome away (same day).** A connector
+  watch during a Check now showed the noon.com ask answered in 0.4 s, not
+  the 1.3–2.5 s of a real search page. Replayed without noon.com's cookies,
+  noon.com answers HTTP 200 with Akamai's 2.6 KB "Powered and protected by
+  Akamai" puzzle page (sec-if-cpt-container); the extension called that "a
+  new page format" (chip: "your browser could not read the store") and
+  kept asking. Extension 1.3.1 (connector repo `f37f4d2`) takes it as a
+  refusal: noon.com stops for an hour and the chip says so. Never worked
+  around. So noon.com in search answers only when noon.com lets this
+  Chrome read; the مشوي fix above still helps Noon Minutes and every store.
