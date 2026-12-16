@@ -8298,3 +8298,16 @@ deployed yet), app `059485e` (pa10, live):
   refusal: noon.com stops for an hour and the chip says so. Never worked
   around. So noon.com in search answers only when noon.com lets this
   Chrome read; the مشوي fix above still helps Noon Minutes and every store.
+
+- **An open flyer re-asks for prices that were still coming (2026-12-16):**
+  the owner tapped Othaim's Rabea tea and saw a bare "شاي" with no price and
+  empty facts, 20 minutes after Claude had priced it (10.00, was 18.99). The
+  viewer kept its first copy of the flyer's offers for the whole session and
+  the engine let phones keep it an hour, while Vision prices a new flyer's
+  unpriced products over its first minutes. Now `loadHotspots` asks again
+  after a minute while a product is pending (ten while only refused ones
+  remain, never once all are priced), past the browser copy; a tap on an
+  unpriced product asks after 15 s, and the open card and the page's spots
+  redraw when its price has arrived (`sheet.refresh`). Engine 8fc4e152 serves
+  the doc for 1 min / 10 min / 1 h to match. brochure.js, sheet.js,
+  viewer/index.js v=20261216.settle1; `hotspotsRefresh.test.mjs`.

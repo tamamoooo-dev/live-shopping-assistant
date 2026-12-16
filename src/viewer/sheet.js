@@ -788,5 +788,15 @@ export function createSheet(host, ctx) {
     );
   }
 
-  return { open, close, isOpen, setDetent };
+  // A newer copy of a product on the card (its price arrived after the flyer
+  // was fetched): every stack entry of it takes the new copy, and the card is
+  // redrawn in place when that product is the one showing.
+  function refresh(offer) {
+    if (!sheet || !offer) return;
+    for (const entry of stack) if (entry.offer && entry.offer.id === offer.id) entry.offer = offer;
+    const top = stack[stack.length - 1];
+    if (top && top.offer === offer) render(top);
+  }
+
+  return { open, close, isOpen, setDetent, refresh };
 }

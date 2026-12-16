@@ -274,26 +274,44 @@ export function cleanOfferName(name) {
 // serves each page's product tap-boxes (fractions of the page image) plus ALL
 // of that flyer's structured offers keyed by offerId, in one response. The
 // viewer overlays the boxes on its pages; tapping one opens the product sheet.
-// Geometry is edition-immutable, so a per-brochure session cache is safe.
-// Best-effort like every engine read: null just means "not tappable".
-const hotspotsCache = new Map();
-export function loadHotspots(b) {
+// Geometry is edition-immutable; the OFFERS are not while the flyer settles:
+// products D4D sent without a price are priced by Vision over its first
+// minutes (the owner's Rabea tea card, 2026-12-16, still had no price 20
+// minutes after Claude had priced it). So a copy with a product still pending
+// is asked for again after a minute, one with only refused products after ten
+// (a reopen can still price them), and a fully priced one is kept for the
+// session. `fresh` (a tap on an unpriced product) asks again after 15 s.
+// Best-effort like every engine read: null just means "not tappable", and a
+// failed second ask keeps the copy already held.
+const hotspotsCache = new Map(); // id -> { at, keepMs, promise }
+const HOTSPOTS_FRESH_MS = 15000;
+export function hotspotsKeepMs(data) {
+  const offers = data && data.offers ? Object.values(data.offers) : [];
+  if (offers.some((o) => o && o.priceStatus === 'pending')) return 60000;
+  if (offers.some((o) => o && !(Number(o.price) > 0))) return 600000;
+  return Infinity;
+}
+export function loadHotspots(b, { fresh = false } = {}) {
   if (!b || !b.id || b.sourceType !== 'images') return Promise.resolve(null);
-  if (!hotspotsCache.has(b.id)) {
-    hotspotsCache.set(
-      b.id,
-      fetch(`${ENGINE_BASE}/brochures/hotspots?id=${encodeURIComponent(b.id)}`)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((j) => {
-          if (!j || !Array.isArray(j.pages) || !j.pages.length) return null;
-          // index -> spots[], plus the offers join the product sheet renders.
-          const spotsByIndex = new Map(j.pages.map((p) => [p.index, p.spots || []]));
-          return { spotsByIndex, offers: j.offers || {}, note: j.note || '' };
-        })
-        .catch(() => null),
-    );
+  const held = hotspotsCache.get(b.id);
+  const age = held ? Date.now() - held.at : 0;
+  if (!held || age > held.keepMs || (fresh && held.keepMs !== Infinity && age > HOTSPOTS_FRESH_MS)) {
+    const entry = { at: Date.now(), keepMs: Infinity, promise: null };
+    entry.promise = fetch(`${ENGINE_BASE}/brochures/hotspots?id=${encodeURIComponent(b.id)}`, held ? { cache: 'no-cache' } : undefined)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (!j || !Array.isArray(j.pages) || !j.pages.length) return null;
+        // index -> spots[], plus the offers join the product sheet renders.
+        const spotsByIndex = new Map(j.pages.map((p) => [p.index, p.spots || []]));
+        const data = { spotsByIndex, offers: j.offers || {}, note: j.note || '' };
+        entry.keepMs = hotspotsKeepMs(data);
+        return data;
+      })
+      .catch(() => null)
+      .then((data) => data || (held ? held.promise : null));
+    hotspotsCache.set(b.id, entry);
   }
-  return hotspotsCache.get(b.id);
+  return hotspotsCache.get(b.id).promise;
 }
 
 // The first page image (the brochure "cover") for card thumbnails, or null

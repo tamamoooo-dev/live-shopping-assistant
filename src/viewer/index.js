@@ -270,6 +270,30 @@ export function openBrochureViewer(b, storeName, opts = {}) {
     const wasOpen = sheet.isOpen();
     sheet.open(entry, { detent: opts.detent || 'half' });
     if (!wasOpen) hist.push(() => sheet.close());
+    if (entry.offer && priceStatus(entry.offer) !== 'priced') recheckPrices();
+  }
+
+  // An unpriced product may have been priced since this copy of the flyer was
+  // fetched (Vision prices a new flyer over its first minutes): ask the engine
+  // again, take the newer offers, redraw the page's spots (discount marks) and
+  // the open card. Geometry never changes, so only the offers are swapped.
+  function recheckPrices() {
+    loadHotspots(b, { fresh: true }).then((data) => {
+      if (!viewerOpen || !data || !hotspots || data.offers === hotspots.offers) return;
+      const changed = Object.keys(data.offers).filter((id) => {
+        const was = hotspots.offers[id];
+        return !was || was.price !== data.offers[id].price || was.priceStatus !== data.offers[id].priceStatus;
+      });
+      Object.assign(hotspots.offers, data.offers);
+      if (!changed.length) return;
+      for (const [i, layer] of [...spotLayers]) {
+        const contentEl = canvas && canvas.contentEl(i);
+        layer.destroy();
+        spotLayers.delete(i);
+        if (contentEl) attachSpots(i, contentEl);
+      }
+      for (const id of changed) sheet && sheet.refresh(hotspots.offers[id]);
+    });
   }
 
   /* --- Zoom (the optional two-product reading layout) ------------------------------- */
