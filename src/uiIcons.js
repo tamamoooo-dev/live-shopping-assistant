@@ -15,6 +15,7 @@ export const ICONS = {
   forward: icon('<path d="M9 5l7 7-7 7"/>', 18),
   close: icon('<path d="M6 6l12 12M18 6L6 18"/>', 16),
   up: icon('<path d="M12 19V5M6 11l6-6 6 6"/>', 20),
+  clock: icon('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>', 17),
   star: icon('<path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.6 9.7l5.8-.8z"/>', 18),
   share: icon('<path d="M12 15V3"/><path d="M7.5 7.5L12 3l4.5 4.5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>', 16),
 };

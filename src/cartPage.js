@@ -8,8 +8,8 @@
 // brochure is still held (brochureId + pageIndex snapshotted at add time);
 // once an edition expires out of the engine the link simply hides.
 
-import { cartItems, setQty, removeFromCart, clearCart, togglePurchased, importItems, updateItem, CART_EVENT } from './cart.js';
-import { loadBrochures, loadBrochurePages, loadHotspots, assetUrl, storeLabel, storeColor } from './brochure.js';
+import { cartItems, setQty, removeLines, putBack, togglePurchased, importItems, updateItem, CART_EVENT } from './cart.js';
+import { ENGINE_STORES, loadBrochures, loadBrochurePages, loadHotspots, assetUrl, storeLabel, storeColor } from './brochure.js';
 import { openBrochureViewer } from './viewer.js';
 import { cropFromPage } from './viewer/sheet.js';
 import { t, tn, getLang } from './i18n.js';
@@ -18,15 +18,24 @@ import { cartLink, linkPayload, unpackList } from './cartLink.js';
 import { mountQuickAdd } from './cartQuickAdd.js';
 import { QUICK_ITEMS } from './quickAddCatalog.js';
 import { iconHtml } from './quickIcons.js';
+import { daysLeft, daysTag } from './marketplace.js';
+import { storeIcon } from './storeIdentity.js';
+import { storeHref } from './flyerCards.js';
+import { toast } from './toast.js';
+import { ICONS } from './uiIcons.js';
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) =>
     c === '&' ? '&amp;' : c === '<' ? '&lt;' : c === '>' ? '&gt;' : c === '"' ? '&quot;' : '&#39;',
   );
 const fmt = (n) => (Number.isInteger(n) ? String(n) : Number(n).toFixed(2));
+// An amount inside a sentence: kept in one piece among Arabic words.
+const sar = (n) => `\u2066${fmt(n)} SAR\u2069`;
 
 // A quick-add line (cartQuickAdd.js) has no store and no price.
 const hasPrice = (it) => typeof it.price === 'number' && Number.isFinite(it.price);
+const savedOn = (it) => (hasPrice(it) && it.oldPrice > it.price ? (it.oldPrice - it.price) * (it.qty || 1) : 0);
+const hasEnded = (it) => (daysLeft(it.validTo) ?? 0) < 0;
 const itemName = (it) =>
   (getLang() === 'ar' ? it.nameAr || it.name : it.name || it.nameAr) || t('cart.flyerProduct');
 
@@ -110,7 +119,7 @@ async function showShared(box, packed) {
       <p class="cart-shared-note">${esc(t('cart.shared.note'))}</p>
     </section>
     <div class="cart-toolbar">
-      <span class="cart-total">${total}</span>
+      ${total}
       <span class="cart-toolbar-actions">
         <button type="button" class="cart-shared-add">${esc(t('cart.shared.addAll'))}</button>
         <button type="button" class="cart-shared-close">${esc(t('cart.shared.close'))}</button>
@@ -150,8 +159,16 @@ async function showShared(box, packed) {
   });
 }
 
+// Taken off the list, with a way back.
+function remove(items, text, ms) {
+  removeLines(items.map((it) => it.id));
+  toast(text, { action: t('deal.undo'), onAction: () => putBack(items), ms });
+}
+
 function render(root) {
   const items = cartItems();
+  // What the cart is for is said while it is empty.
+  document.querySelector('#page-cart .page-head p').hidden = items.length > 0;
   if (!items.length) {
     root.innerHTML = `
       <div class="cart-empty">
@@ -164,23 +181,32 @@ function render(root) {
   }
 
   const { sections, total } = listParts(items);
+  const bought = items.filter((it) => it.purchased);
+  const ended = items.filter((it) => !it.purchased && hasEnded(it));
   root.innerHTML = `
-    <div class="cart-toolbar">
-      <span class="cart-total">${total}</span>
-      <span class="cart-toolbar-actions">
-        <button type="button" class="cart-share" aria-label="${esc(t('cart.shareAria'))}">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M7.5 7.5L12 3l4.5 4.5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>
-          <span class="cart-share-label">${esc(t('cart.share'))}</span>
-        </button>
-        <button type="button" class="cart-clear">${esc(t('cart.clear'))}</button>
-      </span>
+    <div class="cart-toolbar is-sticky">
+      ${total}
+      <button type="button" class="cart-share" aria-label="${esc(t('cart.shareAria'))}">
+        ${ICONS.share}
+        <span class="cart-share-label">${esc(t('cart.share'))}</span>
+      </button>
+      ${bought.length ? `<span class="cart-progress" aria-hidden="true"><span style="width:${Math.round((bought.length / items.length) * 100)}%"></span></span>` : ''}
     </div>
+    ${ended.length ? `
+    <div class="cart-ended">
+      <span>${esc(tn('cart.ended', ended.length))}</span>
+      <button type="button" class="cart-ended-remove">${esc(tn('cart.removeEnded', ended.length))}</button>
+    </div>` : ''}
     ${sections}
+    <div class="cart-end">
+      ${bought.length ? `<button type="button" class="cart-clear cart-clear-bought">${esc(tn('cart.removeBought', bought.length))}</button>` : ''}
+      <button type="button" class="cart-clear cart-clear-all">${esc(t('cart.clear'))}</button>
+    </div>
     ${items.some(hasPrice) ? `<p class="cart-note">${esc(t('cart.note'))}</p>` : ''}`;
 
-  root.querySelector('.cart-clear').addEventListener('click', () => {
-    if (window.confirm(t('cart.confirmClear'))) clearCart();
-  });
+  root.querySelector('.cart-clear-all').addEventListener('click', () => remove(items, t('cart.cleared'), 8000));
+  root.querySelector('.cart-clear-bought')?.addEventListener('click', () => remove(bought, tn('cart.removedLines', bought.length), 6000));
+  root.querySelector('.cart-ended-remove')?.addEventListener('click', () => remove(ended, tn('cart.removedLines', ended.length), 6000));
   // Packed now, so a tap goes straight to the share sheet (Safari wants the
   // share call close to the tap).
   const link = cartLink(items).catch(() => null);
@@ -190,10 +216,14 @@ function render(root) {
   for (const row of root.querySelectorAll('.cart-item')) {
     const id = row.dataset.id;
     const item = items.find((it) => it.id === id);
-    row.querySelector('.cart-minus').addEventListener('click', () => setQty(id, (item.qty || 1) - 1));
+    const takeOff = () => remove([item], t('cart.removed', { name: itemName(item) }));
+    row.querySelector('.cart-minus').addEventListener('click', () => ((item.qty || 1) > 1 ? setQty(id, item.qty - 1) : takeOff()));
     row.querySelector('.cart-plus').addEventListener('click', () => setQty(id, (item.qty || 1) + 1));
-    row.querySelector('.cart-remove').addEventListener('click', () => removeFromCart(id));
+    row.querySelector('.cart-remove').addEventListener('click', takeOff);
     row.querySelector('.cart-check').addEventListener('click', () => togglePurchased(id));
+    row.querySelector('.cart-find')?.addEventListener('click', () => {
+      window.dispatchEvent(new CustomEvent('supersearch:search-query', { detail: { query: itemName(item) } }));
+    });
     const flyerBtn = row.querySelector('.cart-flyer');
     if (flyerBtn) flyerBtn.addEventListener('click', () => openFlyer(item, flyerBtn));
   }
@@ -217,6 +247,7 @@ function listParts(items, { readOnly = false } = {}) {
   // trolley; the number you see is the number left to spend. Lines with no
   // price are counted, never guessed into the total.
   let grand = 0;
+  let saved = 0;
   let boughtCount = 0;
   let openCount = 0;
   let pricedOpen = 0;
@@ -227,20 +258,24 @@ function listParts(items, { readOnly = false } = {}) {
     const open = list.filter((it) => !it.purchased);
     boughtCount += list.length - open.length;
     let subtotal = 0;
+    let groupSaved = 0;
     let groupCount = 0;
     for (const it of open) {
       const qty = it.qty || 1;
       groupCount += qty;
+      groupSaved += savedOn(it);
       if (hasPrice(it)) { subtotal += it.price * qty; pricedOpen += 1; }
       else unpriced += qty;
     }
     openCount += groupCount;
     grand += subtotal;
+    saved += groupSaved;
+    const count = groupCount ? esc(tn('cart.shareText.count', groupCount)) : esc(t('cart.allBought'));
     const head = store
-      ? `<span class="cart-store-chip" style="--chip:${storeColor(store)}">${esc(list[0].storeName || storeLabel(store))}</span>
-          <span class="cart-store-sub">${fmt(subtotal)} SAR</span>`
+      ? `${storeHead(store, list[0].storeName || storeLabel(store), count)}
+          <span class="cart-store-sub">${fmt(subtotal)} SAR${groupSaved ? `<small>−${fmt(groupSaved)}</small>` : ''}</span>`
       : `<span class="cart-store-chip cart-list-chip">${esc(t('cart.myList'))}</span>
-          <span class="cart-store-sub">${groupCount ? esc(tn('cart.shareText.count', groupCount)) : ''}</span>`;
+          <span class="cart-store-sub"><small class="is-count">${count}</small></span>`;
     sections.push(`
       <section class="cart-store">
         <header class="cart-store-head">
@@ -250,18 +285,39 @@ function listParts(items, { readOnly = false } = {}) {
       </section>`);
   }
 
-  const total =
-    (pricedOpen
-      ? `${esc(t('cart.toBuy'))} <strong>${fmt(grand)} SAR</strong>`
-      : `<strong>${esc(tn('cart.shareText.count', openCount))}</strong>`) +
-    (pricedOpen && unpriced ? `<small class="cart-bought">· ${esc(tn('cart.unpriced', unpriced))}</small>` : '') +
-    (boughtCount ? `<small class="cart-bought">· ${esc(tn('cart.inTrolley', boughtCount))}</small>` : '');
+  const facts = [
+    saved ? `<span class="cart-saved">${esc(t('cart.youSave', { amount: sar(saved) }))}</span>` : '',
+    pricedOpen && unpriced ? `<span>${esc(tn('cart.unpriced', unpriced))}</span>` : '',
+    boughtCount ? `<span>${esc(tn('cart.inTrolley', boughtCount))}</span>` : '',
+  ].filter(Boolean);
+  const total = `
+      <span class="cart-sum">
+        <span class="cart-total">${pricedOpen
+    ? `${esc(t('cart.toBuy'))} <strong>${sar(grand)}</strong>`
+    : `<strong>${esc(tn('cart.shareText.count', openCount))}</strong>`}</span>
+        ${facts.length ? `<span class="cart-facts">${facts.join('&nbsp;· ')}</span>` : ''}
+      </span>`;
   return { sections: sections.join(''), total };
+}
+
+// A group's store: its logo and name lead to its flyers, a mini mart's to its
+// offers. One without a logo keeps its coloured name.
+const HAS_FLYERS = new Set(ENGINE_STORES.map((s) => s.id));
+function storeHead(store, name, count) {
+  const logo = storeIcon(store);
+  const inside = logo.tagName === 'IMG'
+    ? `${logo.outerHTML}<span class="cart-store-text"><strong>${esc(name)}</strong><small>${count}</small></span>`
+    : `<span class="cart-store-chip" style="--chip:${storeColor(store)}">${esc(name)}</span><small>${count}</small>`;
+  const shop = /^mm:(.+)/.exec(store)?.[1];
+  const href = HAS_FLYERS.has(store) ? storeHref(store) : shop ? `#/brochures/minimarts/${encodeURIComponent(shop)}` : '';
+  return href ? `<a class="cart-store-name" href="${esc(href)}">${inside}</a>` : `<span class="cart-store-name">${inside}</span>`;
 }
 
 function itemRow(it, readOnly = false) {
   const qty = it.qty || 1;
   const name = itemName(it);
+  // How much it is and how long the price holds. A mini mart's name says its size.
+  const facts = [it.size ? `<span dir="auto">${esc(it.size)}</span>` : '', daysTag(it.validTo)?.outerHTML || ''].filter(Boolean).join('');
   const price = hasPrice(it)
     ? `<strong>${fmt(it.price)} ${esc(it.currency || 'SAR')}</strong>
           ${it.oldPrice ? `<s>${fmt(it.oldPrice)}</s>` : ''}
@@ -281,7 +337,7 @@ function itemRow(it, readOnly = false) {
         <button type="button" class="cart-plus" aria-label="${esc(t('cart.increase'))}">+</button>
       </div>`;
   return `
-    <article class="cart-item${it.purchased ? ' is-purchased' : ''}" data-id="${esc(it.id)}">
+    <article class="cart-item${it.purchased ? ' is-purchased' : ''}${hasEnded(it) ? ' is-ended' : ''}" data-id="${esc(it.id)}">
       ${check}
       <div class="cart-thumb">${
         it.image
@@ -293,7 +349,9 @@ function itemRow(it, readOnly = false) {
         <p class="cart-price">
           ${price}
         </p>
+        ${facts ? `<p class="cart-what">${facts}</p>` : ''}
         <p class="cart-actions">
+          ${readOnly || it.store || hasPrice(it) ? '' : `<button type="button" class="cart-find">${esc(t('cart.findOffers'))}</button>`}
           ${it.brochureId ? `<button type="button" class="cart-flyer">${esc(t('cart.viewFlyer'))}</button>` : ''}
           ${readOnly ? '' : `<button type="button" class="cart-remove">${esc(t('cart.remove'))}</button>`}
         </p>

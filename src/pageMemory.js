@@ -59,6 +59,20 @@ export function arrive() {
   return null;
 }
 
+// The entry the shopper is on.
+export const spotKey = () => current;
+
+// The same place for a new entry: a tab opens where it was left. Its way out
+// is the screen above it, not the tab the shopper came from.
+// -> the new entry's key, or null when the place is not known any more
+export function samePlace(key) {
+  if (!spots.has(key)) return null;
+  serial += 1;
+  const copy = `${Date.now().toString(36)}.${serial}`;
+  spots.set(copy, { ...spots.get(key), inside: false });
+  return copy;
+}
+
 // Whether Back leads to another screen of the app, and not out of it.
 export const canGoBack = () => Boolean(spots.get(current)?.inside);
 

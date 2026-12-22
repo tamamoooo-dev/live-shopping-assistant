@@ -5,6 +5,7 @@ import { el, daysTag } from './marketplace.js';
 import { isExternalBrochure, isPdfBrochure, storeLabel, loadBrochurePages } from './brochure.js';
 import { openBrochureViewer } from './viewer.js';
 import { smallPage, flyerOpened } from './flyerShelf.js';
+import { storeIcon } from './storeIdentity.js';
 import { t, tn } from './i18n.js';
 
 /* --- covers load when they come into view ------------------------------------------- */
@@ -102,6 +103,22 @@ export function flyerCover(flyer, { pages = 0, isNew = false, ended = false } = 
   }
   cover.setAttribute('aria-label', facts.join(', '));
   return cover;
+}
+
+export const storeHref = (id) => `#/brochures/store/${id}`;
+
+export function storeName(store, ...under) {
+  const text = el('span', 'flyer-store-text');
+  text.append(el('span', 'flyer-store-name', store.label), ...under);
+  return text;
+}
+
+// Under a cover: whose flyer it is, and the way to all of them.
+export function flyerStore(store, ...under) {
+  const link = el('a', 'flyer-store');
+  link.href = storeHref(store.id);
+  link.append(storeIcon(store.id), storeName(store, ...under));
+  return link;
 }
 
 // One of a store's flyers, by its title.

@@ -19,8 +19,8 @@ import { el } from './marketplace.js';
 import { storeIcon } from './storeIdentity.js';
 import { myStores } from './browseTools.js';
 import { storeShelves, flyerPages, countPages, noteFlyers, newFlyers } from './flyerShelf.js';
-import { flyerCover, flyerCard, flyerSkeletons, openFlyer } from './flyerCards.js';
-import { renderStorePage, storeHref } from './storePage.js';
+import { flyerCover, flyerCard, flyerSkeletons, flyerStore, openFlyer, storeHref, storeName } from './flyerCards.js';
+import { renderStorePage } from './storePage.js';
 import { createMinimartsSection, minimartShopFromHash, renderMinimartShop } from './minimartsSection.js';
 import { flyerLinkOffer, openFlyerLink } from './flyerLink.js';
 import { localToday } from './deals.js';
@@ -190,19 +190,10 @@ function draw(shelves, quiet, today) {
 // A store in the grid: its main flyer, and under it the way to all of them.
 function mainCard({ store, flyers }, facts, anyNew) {
   const card = el('article', 'flyer');
-  const link = el('a', 'flyer-store');
-  link.href = storeHref(store.id);
   const count = el('span', `flyer-store-count${flyers.length > 1 ? ' is-more' : ''}`, tn('flyers.count', flyers.length));
   if (anyNew) count.classList.add('has-new');
-  link.append(storeIcon(store.id), storeName(store, count));
-  card.append(flyerCover(flyers[0], facts), link);
+  card.append(flyerCover(flyers[0], facts), flyerStore(store, count));
   return card;
-}
-
-function storeName(store, ...under) {
-  const text = el('span', 'flyer-store-text');
-  text.append(el('span', 'flyer-store-name', store.label), ...under);
-  return text;
 }
 
 function waitingCard({ store }) {

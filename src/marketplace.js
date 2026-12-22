@@ -26,6 +26,7 @@ import { openBrochureViewer } from './viewer.js';
 import { localLandingForOffer, storeLabel } from './brochure.js';
 import { unitPrice, eachPriceLabel, productFamily, productType, queryFamily, freshProduceIntent, isProcessedProduce, producePresence, normalizeText, parseSize, matchStage, offerMatchItem, queryTokens, stageBand } from './match.js';
 import { featuredScore, featuredContext, recordChoice, isPrimaryPriceTier } from './featured.js';
+import { bestValueFirst, misreadUnits } from './bestValue.js';
 import { unitPriceLabel } from './compare.js';
 import { openWatchDialog, openFlyerWatch } from './priceAlerts.js';
 import { addToCart } from './cart.js';
@@ -33,6 +34,7 @@ import { t, tn, getLang, dayText } from './i18n.js';
 import { RELAY_STORES, openRelayDialog, relayNote } from './browserRelay.js';
 import { discountDot, discountNumber } from './discountStatus.js';
 import { BRAND_ASSETS } from './identityAssets.js';
+import { sizeChoices, isOfSize, sizeText } from './sizeChips.js';
 
 // Render both source languages with the same emphasis, regardless of query.
 export function productNameLines(offer, fallback = '') {
@@ -89,6 +91,7 @@ const FLYERS_FILTER = '__flyers__';
 function entryMatchesFilter(e, filter) {
   return filter === FLYERS_FILTER ? e.kind === 'flyer' : entryStoreId(e) === filter;
 }
+const entrySize = (e) => (e.kind === 'online' ? e.it._size : e.listing.size);
 // The entry's per-unit price ({ value, unit }) or null — the basis of the
 // "Best value" ranking. Cached per entry (parseSize is not free).
 function entryUnit(e) {
@@ -177,11 +180,8 @@ function entryBand(e, qFam, freshFam) {
 //     search criteria" — and the related tail (weak/flavour/known-different-
 //     family matches) follows. Never split the genuine tier by any exactness
 //     signal again unless the user explicitly asks.
-//   • 'value'    — best price per comparable unit first (what the comparison
-//     engine already reasons about). Value is only fair WITHIN one unit family,
-//     so the ranking compares per-unit prices only among entries in the pool's
-//     dominant unit (the one shared by the most sized entries); everything else
-//     falls back to price, after the unit-ranked block.
+//   • 'value'    — the products asked for by their price per kg, litre or
+//     piece, misread sizes left out (bestValue.js).
 //   • 'featured' — the INTELLIGENT perspective (featured.js): within each
 //     quality group, products carrying meaningful category-aware signals
 //     (organic/local/known produce brands/…), priced where the market expects,
@@ -198,17 +198,6 @@ function priceKey(a, b) {
   if (pa == null) return 1;
   if (pb == null) return -1;
   return pa - pb || entryRel(b) - entryRel(a);
-}
-// The unit family shared by the most sized entries in a pool (or null).
-function dominantUnit(pool) {
-  const counts = new Map();
-  for (const e of pool) {
-    const u = entryUnit(e);
-    if (u) counts.set(u.unit, (counts.get(u.unit) || 0) + 1);
-  }
-  let top = null;
-  for (const [unit, c] of counts) if (!top || c > top.c) top = { unit, c };
-  return top ? top.unit : null;
 }
 // The entry's advertised discount fraction (0..1), or 0 when there is no real
 // strike-through price. Honest by construction: only a "was" price HIGHER than
@@ -245,8 +234,8 @@ function entryFeatured(e, ctx) {
 // stay together and related products only begin where match quality genuinely
 // drops. Within a quality group the chosen perspective orders: price ascending
 // (Lowest price — its stage key compares at the 'primary' band so price leads
-// among genuine matches), per-unit value (Best value), or the Featured score.
-function makeComparator(query, qFam, freshFam, sort, domUnit, featCtx) {
+// among genuine matches) or the Featured score. "Best value" has its own order.
+function makeComparator(query, qFam, freshFam, sort, featCtx) {
   const multiWord = queryTokens(query).length > 1;
   return (a, b) => {
     if (sort === 'price') {
@@ -269,22 +258,12 @@ function makeComparator(query, qFam, freshFam, sort, domUnit, featCtx) {
     if (stage) return stage;
     const band = entryBand(b, qFam, freshFam) - entryBand(a, qFam, freshFam);
     if (band) return band;
-    if (sort === 'value' && domUnit) {
-      const ua = entryUnit(a);
-      const ub = entryUnit(b);
-      const aIn = ua && ua.unit === domUnit;
-      const bIn = ub && ub.unit === domUnit;
-      if (aIn && bIn) return ua.value - ub.value || priceKey(a, b);
-      if (aIn) return -1; // a has a comparable unit price, b doesn't
-      if (bIn) return 1;
-      // neither is in the dominant unit family -> fall back to price
-    }
     if (sort === 'featured' && featCtx) {
       const f = entryFeatured(b, featCtx) - entryFeatured(a, featCtx);
       if (f) return f;
       return priceKey(a, b); // equal intelligence: cheapest first
     }
-    return priceKey(a, b); // 'price' and value's fallback: lowest total first
+    return priceKey(a, b);
   };
 }
 
@@ -301,33 +280,6 @@ function matchBadge(e, query, qFam, freshFam) {
   if (stage >= 4) return { cls: 'best', text: t('market.badge.best') };
   if (stage === 3) return { cls: 'close', text: t('market.badge.close') };
   return { cls: 'related', text: t('market.badge.related') };
-}
-
-// Entries whose per-unit price is implausible against their unit family's pool
-// median (>6× off, the same OUTLIER_FACTOR the comparison engine uses) — those
-// are size-parse errors, not bargains, and their unit-price label must not be
-// displayed. Needs ≥3 sized entries in a family to judge; below that we can't
-// tell the outlier from the median, so nothing is suppressed.
-function unitOutliers(pool) {
-  const byUnit = new Map();
-  for (const e of pool) {
-    const u = entryUnit(e);
-    if (!u) continue;
-    const arr = byUnit.get(u.unit) || [];
-    arr.push(e);
-    byUnit.set(u.unit, arr);
-  }
-  const bad = new Set();
-  for (const arr of byUnit.values()) {
-    if (arr.length < 3) continue;
-    const values = arr.map((e) => entryUnit(e).value).sort((a, b) => a - b);
-    const median = values[Math.floor(values.length / 2)];
-    for (const e of arr) {
-      const v = entryUnit(e).value;
-      if (v > median * 6 || v < median / 6) bad.add(e);
-    }
-  }
-  return bad;
 }
 
 // D4D lists branch/language variants of the SAME flyer offer (same store, same
@@ -954,6 +906,11 @@ export function createMarketplace(root, stores, query = '', opts = {}) {
   head.appendChild(el('span', 'market-title', opts.title || t('market.allOffers')));
   const count = el('span', 'market-count', '…');
   head.appendChild(count);
+  // Ranking explainer (A): one honest line that the grid is grouped by match
+  // quality first, then priced within — so a pricier exact product above a
+  // cheaper look-alike reads as intended, not as a broken price sort.
+  const subnote = el('div', 'market-subnote');
+  head.appendChild(subnote);
 
   // Ranking control (milestone objective 1): switch the grid between "Lowest
   // price" (default) and "Best value" (price per comparable unit). A11y: a radio
@@ -990,11 +947,12 @@ export function createMarketplace(root, stores, query = '', opts = {}) {
   }
   head.appendChild(sortWrap);
   section.appendChild(head);
-  // Ranking explainer (A): one honest line that the grid is grouped by match
-  // quality first, then priced within — so a pricier exact product above a
-  // cheaper look-alike reads as intended, not as a broken price sort.
-  const subnote = el('div', 'market-subnote');
-  section.appendChild(subnote);
+  // The sizes found, to see one of them alone (sizeChips.js).
+  const sizeRow = el('div', 'pick-row size-row');
+  sizeRow.setAttribute('role', 'group');
+  sizeRow.setAttribute('aria-label', t('market.sizes'));
+  sizeRow.hidden = true;
+  section.appendChild(sizeRow);
   const body = el('div', 'market-body');
   const skeleton = el('div', 'results-grid');
   for (let i = 0; i < 4; i++) {
@@ -1013,6 +971,8 @@ export function createMarketplace(root, stores, query = '', opts = {}) {
   // all. Purely a view reducer over the already-ranked+deduped pool — it never
   // triggers a search, re-ranks, or mutates any entry.
   let activeStore = null;
+  let activeSize = null; // the same, for a size: { unit, amount }
+  let sizesDrawn = '';
 
   // Toggle the retailer view-filter. Selecting the already-active store clears
   // it (back to all). Stores that contributed no entries aren't selectable.
@@ -1021,6 +981,37 @@ export function createMarketplace(root, stores, query = '', opts = {}) {
     activeStore = activeStore === id ? null : id;
     expanded = false; // a freshly-scoped list starts collapsed
     render();
+  }
+
+  function pickSize(choice) {
+    activeSize = choice;
+    expanded = false;
+    render();
+  }
+
+  // Redrawn only when it changed, so it keeps its place sideways while the
+  // stores are still answering.
+  function drawSizes(choices) {
+    const isPicked = (c) => Boolean(activeSize) && isOfSize({ unit: c.unit, each: c.amount, total: c.amount }, activeSize);
+    const state = JSON.stringify([choices, activeSize]);
+    if (state === sizesDrawn) return;
+    sizesDrawn = state;
+    sizeRow.hidden = choices.length < 2 && !activeSize;
+    const chip = (text, count, on, choice) => {
+      const btn = el('button', `pick${on ? ' is-active' : ''}`);
+      btn.type = 'button';
+      btn.setAttribute('aria-pressed', String(on));
+      btn.appendChild(el('span', null, text));
+      if (count) btn.appendChild(el('span', 'pick-count', String(count)));
+      btn.addEventListener('click', () => pickSize(on ? null : choice));
+      return btn;
+    };
+    const at = sizeRow.scrollLeft;
+    sizeRow.replaceChildren(
+      chip(t('market.allSizes'), 0, !activeSize, null),
+      ...choices.map((c) => chip(sizeText(c), c.count, isPicked(c), c)),
+    );
+    sizeRow.scrollLeft = at;
   }
 
   // Featured's per-render context: the expected market price comes from the
@@ -1035,25 +1026,24 @@ export function createMarketplace(root, stores, query = '', opts = {}) {
   }
 
   function render() {
-    // The search engine produces the ranked list (makeComparator) — quality
-    // groups first, the chosen perspective within them. The retailer filter
-    // only reduces which entries are shown.
-    const ordered = [...pool].sort(
-      makeComparator(
-        query,
-        qFam,
-        freshFam,
-        sort,
-        sort === 'value' ? dominantUnit(pool) : null,
-        sort === 'featured' ? buildFeaturedContext() : null,
-      ),
-    );
-    // Unit-price display guard (never show a misleading unit price): per-unit
-    // values implausibly far off their unit family's pool median are almost
-    // always size-parse errors — suppress the LABEL only (ranking, which uses
-    // the same guard logic in compare.js for the headline, is unaffected here;
-    // a wrongly-parsed card can rank oddly but never advertises a false rate).
-    const upSuppressed = unitOutliers(pool);
+    // The search engine produces the ranked list; the retailer filter only
+    // reduces which entries are shown.
+    const multiWord = queryTokens(query).length > 1;
+    const band = (e) => entryBand(e, qFam, freshFam);
+    const isAsked = (e) => isPrimaryPriceTier(entryStage(e, query), multiWord, band(e), qFam);
+    // A price per unit that cannot be right is neither ranked nor shown.
+    const misread = misreadUnits(pool, { isAsked, unitOf: entryUnit });
+    const kinship = (a, b) => band(b) - band(a);
+    const { order: ordered, unit: valueUnit } = sort === 'value'
+      ? bestValueFirst(pool, {
+          isAsked,
+          unitOf: entryUnit,
+          wrong: misread,
+          kinship,
+          closeness: (a, b) => entryStage(b, query) - entryStage(a, query) || kinship(a, b),
+          byPrice: priceKey,
+        })
+      : { order: [...pool].sort(makeComparator(query, qFam, freshFam, sort, sort === 'featured' ? buildFeaturedContext() : null)) };
     for (const [sid, c] of chips) {
       const has = pool.some((e) => entryStoreId(e) === sid);
       const on = activeStore === sid;
@@ -1069,20 +1059,29 @@ export function createMarketplace(root, stores, query = '', opts = {}) {
       flyerChip.setAttribute('aria-pressed', String(flyersOn));
     }
     const view = activeStore ? ordered.filter((e) => entryMatchesFilter(e, activeStore)) : ordered;
-    const primaryView = [];
-    const relatedView = [];
+    let primaryView = [];
+    let relatedView = [];
     for (const e of view) {
       const badge = matchBadge(e, query, qFam, freshFam);
       (e.related || badge.cls === 'related' ? relatedView : primaryView).push({ e, badge });
     }
+    const ofSize = ({ e }) => isOfSize(entrySize(e), activeSize);
+    // Another store may not have the size picked: then its whole list shows.
+    if (activeSize && !primaryView.some(ofSize)) activeSize = null;
+    drawSizes(sizeChoices(primaryView.map(({ e }) => entrySize(e))));
+    if (activeSize) {
+      primaryView = primaryView.filter(ofSize);
+      relatedView = relatedView.filter(ofSize);
+    }
     count.textContent = String(primaryView.length);
     subnote.textContent =
-      sort === 'value'
-        ? t('market.sortedValue')
+      valueUnit
+        ? t(`market.cheapestPer.${valueUnit}`)
         : sort === 'featured'
         ? t('market.sortedFeatured')
         : t('market.sortedPrice');
     subnote.hidden = finished && !primaryView.length;
+    section.classList.toggle('is-by-value', Boolean(valueUnit));
     body.innerHTML = '';
     if (!primaryView.length && !relatedView.length) {
       if (finished) {
@@ -1101,7 +1100,7 @@ export function createMarketplace(root, stores, query = '', opts = {}) {
     const renderGrid = (entries) => {
       const grid = el('div', 'results-grid');
       for (const { e, badge } of entries) {
-      const up = upSuppressed.has(e) ? null : entryUnit(e);
+      const up = misread.has(e) ? null : entryUnit(e);
       const card = e.kind === 'online' ? onlineCard(e.store, e.it, up) : flyerCard(e.listing, up);
       // Featured LEARNING (featured.js): every real engagement with a card —
       // open, add-to-cart, watch — strengthens this query's relationship with

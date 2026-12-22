@@ -206,9 +206,15 @@
       "source": "existing:icons/brands/california-garden.png"
     },
     "clorox": {
-      "file": "icons/brands/clorox.webp",
-      "kind": "logo",
-      "source": "existing:icons/brands/clorox.png"
+      "file": "icons/brands/name-marks/clorox.svg",
+      "kind": "name-mark",
+      "method": "native-svg-catalogue-name",
+      "sourceType": "catalogue-name",
+      "source": "data/logo-browse-snapshot.json#clorox",
+      "reviewed": true,
+      "officialLogo": false,
+      "reviewNote": "The held picture was the Clorox Company corporate logo, unreadable at tile size.",
+      "previousSource": "existing:icons/brands/clorox.png"
     },
     "closeup": {
       "file": "icons/brands/closeup.webp",
@@ -271,9 +277,15 @@
       "source": "existing:icons/brands/fine.png"
     },
     "foster-clarks": {
-      "file": "icons/brands/foster-clarks.webp",
-      "kind": "logo",
-      "source": "existing:icons/brands/foster-clarks.png"
+      "file": "icons/brands/name-marks/foster-clarks.svg",
+      "kind": "name-mark",
+      "method": "native-svg-catalogue-name",
+      "sourceType": "catalogue-name",
+      "source": "data/logo-browse-snapshot.json#foster-clarks",
+      "reviewed": true,
+      "officialLogo": false,
+      "reviewNote": "The held picture was the Foster Clark Products corporate logo, unreadable at tile size.",
+      "previousSource": "existing:icons/brands/foster-clarks.png"
     },
     "galaxy": {
       "file": "icons/brands/galaxy.webp",
@@ -551,9 +563,15 @@
       "source": "existing:icons/brands/seara.png"
     },
     "sensodyne": {
-      "file": "icons/brands/sensodyne.webp",
-      "kind": "logo",
-      "source": "existing:icons/brands/sensodyne.png"
+      "file": "icons/brands/name-marks/sensodyne.svg",
+      "kind": "name-mark",
+      "method": "native-svg-catalogue-name",
+      "sourceType": "catalogue-name",
+      "source": "data/logo-browse-snapshot.json#sensodyne",
+      "reviewed": true,
+      "officialLogo": false,
+      "reviewNote": "The held picture was a product advert with the mark too small to read.",
+      "previousSource": "existing:icons/brands/sensodyne.png"
     },
     "signal": {
       "file": "icons/brands/signal.webp",
@@ -3007,10 +3025,15 @@
       "domain": "toshiba.com"
     },
     "archive-philadelphia": {
-      "file": "icons/brands/archive-philadelphia.webp",
-      "kind": "logo",
-      "source": "https://www.google.com/s2/favicons?domain=philadelphia.co.uk&sz=128",
-      "domain": "philadelphia.co.uk"
+      "file": "icons/brands/name-marks/archive-philadelphia.svg",
+      "kind": "name-mark",
+      "method": "native-svg-catalogue-name",
+      "sourceType": "catalogue-name",
+      "source": "data/logo-browse-snapshot.json#archive-philadelphia",
+      "reviewed": true,
+      "officialLogo": false,
+      "reviewNote": "The held picture was a blurred site icon.",
+      "previousSource": "https://www.google.com/s2/favicons?domain=philadelphia.co.uk&sz=128"
     },
     "archive-bic": {
       "file": "icons/brands/archive-bic.webp",
@@ -8767,10 +8790,15 @@
       "domain": "smuckers.com"
     },
     "archive-daawat": {
-      "file": "icons/brands/archive-daawat.webp",
-      "kind": "logo",
-      "source": "https://www.google.com/s2/favicons?domain=daawat.com&sz=128",
-      "domain": "daawat.com"
+      "file": "icons/brands/name-marks/archive-daawat.svg",
+      "kind": "name-mark",
+      "method": "native-svg-catalogue-name",
+      "sourceType": "catalogue-name",
+      "source": "data/logo-browse-snapshot.json#archive-daawat",
+      "reviewed": true,
+      "officialLogo": false,
+      "reviewNote": "The held picture was a blurred site icon, cut off at the edges.",
+      "previousSource": "https://www.google.com/s2/favicons?domain=daawat.com&sz=128"
     },
     "archive-alsafwa": {
       "file": "icons/brands/logo-only/archive-alsafwa-reconstructed-20261030.webp",
@@ -8809,15 +8837,21 @@
       "file": "icons/stores/aljazera.svg",
       "kind": "reconstructed-logo",
       "source": "https://al-jazera.sa/wp-content/uploads/2022/04/aljazeera_logo_wide@4x.png"
+    },
+    "archive-coffeemate": {
+      "file": "icons/brands/logo-only/archive-nestlecoffeemate-sourced.webp",
+      "kind": "logo",
+      "source": "same brand as archive-nestlecoffeemate",
+      "reviewed": true
     }
   },
   "missingImages": [],
   "pendingLogoSlugs": [],
   "coverage": {
-    "total": 873,
-    "downloadedLogos": 513,
-    "reconstructedLogos": 349,
-    "createdNameMarks": 11,
+    "total": 874,
+    "downloadedLogos": 508,
+    "reconstructedLogos": 350,
+    "createdNameMarks": 16,
     "productFallbacks": 0,
     "complete": true,
     "visualCoverageComplete": true,
@@ -8834,6 +8868,11 @@
     "archive-laziza",
     "archive-furidi",
     "archive-alwadi",
-    "archive-cheeseland"
+    "archive-cheeseland",
+    "sensodyne",
+    "archive-philadelphia",
+    "archive-daawat",
+    "clorox",
+    "foster-clarks"
   ]
 }

@@ -8,14 +8,12 @@ import { el } from './marketplace.js';
 import { storeIcon } from './storeIdentity.js';
 import { backButton, departmentRow, liveStores, myStores, savedView, viewToggle } from './browseTools.js';
 import { storeShelves, flyerPages, countPages, newFlyers } from './flyerShelf.js';
-import { flyerCover, flyerCard, flyerPeek, flyerSkeletons, flyerTitle, openFlyer } from './flyerCards.js';
+import { flyerCover, flyerCard, flyerPeek, flyerSkeletons, flyerTitle, openFlyer, storeHref } from './flyerCards.js';
 import { AHEAD, scopeSources, loader, freshPrices, toolsRow, toListTop } from './dealListing.js';
 import { createDealList } from './dealList.js';
 import { createFeed, localToday } from './deals.js';
 import { noteSpot } from './pageMemory.js';
 import { t, tn } from './i18n.js';
-
-export const storeHref = (id) => `#/brochures/store/${id}`;
 
 let turn = null;
 
@@ -32,7 +30,8 @@ export function renderStorePage(host, store, back = null) {
   if (store.search) {
     const search = el('a', 'bstore-search', t('brochures.searchStore'));
     search.href = '#/search';
-    search.addEventListener('click', () => {
+    search.addEventListener('click', (e) => {
+      e.preventDefault();
       window.dispatchEvent(new CustomEvent('supersearch:search-store', { detail: { store: store.search } }));
     });
     head.appendChild(search);

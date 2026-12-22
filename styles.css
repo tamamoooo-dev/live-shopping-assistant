@@ -401,7 +401,8 @@ button { font-family: inherit; }
   .chip-all { padding: 3px 6px; font-size: 12.5px; }
 }
 
-.status { margin: 10px 4px 2px; font-size: 13px; color: var(--muted); min-height: 18px; }
+.status { margin: 10px 4px 2px; font-size: 13px; text-align: left; color: var(--muted); min-height: 18px; }
+.status:empty { min-height: 0; margin: 0; }
 
 .spinner {
   display: inline-block;
@@ -701,6 +702,8 @@ button { font-family: inherit; }
 }
 .card-foot-size { font-weight: 700; color: var(--text); min-width: 0; unicode-bidi: plaintext; }
 .card-foot-cost { margin-inline-start: auto; white-space: nowrap; }
+/* Best value: the figure the list is ordered by. */
+.market.is-by-value .card-foot-cost { font-weight: 800; color: var(--good); }
 
 /* Show all / show fewer toggle */
 .show-all {
@@ -1043,26 +1046,26 @@ button { font-family: inherit; }
 
 /* --- home / empty state ---------------------------------------------------- */
 
-.home { margin-top: 30px; animation: fade-up 0.3s ease both; }
-.home-hero { text-align: center; margin-bottom: 30px; }
+.home { margin-top: 18px; animation: fade-up 0.3s ease both; }
+.home-hero { text-align: center; margin: 12px 0 26px; }
 .home-hero h1 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -0.5px; }
-.home-hero p { margin: 8px 0 0; color: var(--muted); font-size: 14.5px; }
-.home-block { max-width: 620px; margin: 0 auto 24px; text-align: center; }
-.home-block h2 {
-  font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
-  color: var(--muted);
-  margin: 0 0 10px;
-}
-.home-hint { font-size: 13px; color: var(--muted); margin: -4px 0 10px; }
-.quick-chips {
-  display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
+.home-hero p, .home-hint, .status { unicode-bidi: plaintext; }
+.home-hero p { max-width: 560px; margin: 8px auto 0; color: var(--muted); font-size: 14.5px; }
+.home-hero[hidden], .home-block[hidden], .home-recent[hidden] { display: none; }
+.home-block { max-width: 620px; margin: 24px auto; text-align: center; }
+.home-block h2 { margin: 0 0 6px; font-size: 16px; font-weight: 800; }
+.home-hint { font-size: 13px; color: var(--muted); margin: 0; }
+.home-recent { margin: 0 0 16px; }
+.home-recent .browse-rail-head, .home-brands .browse-rail-head { margin-bottom: 4px; }
+.home-recent h2, .home-brands h2 { font-size: 16px; }
+.home-recent .pick svg { flex: none; color: var(--muted); }
+.home-recent .pick span { max-width: 210px; overflow: hidden; text-overflow: ellipsis; }
+.home-brands:empty, .home-flyers:empty { display: none; }
+.home-brands { margin: 0 0 6px; }
+.home-flyers { margin: 24px 0 0; }
+button.browse-seeall { padding: 6px 4px; margin: -6px -2px; font: inherit; font-size: 13px; font-weight: 700; background: none; border: 0; cursor: pointer; }
+
+/* A mini mart's groups of offers. */
 .quick-chip {
   display: inline-flex;
   align-items: center;
@@ -1079,7 +1082,6 @@ button { font-family: inherit; }
   transition: transform 0.12s, box-shadow 0.12s, border-color 0.12s;
 }
 .quick-chip:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-color: var(--brand-ring); }
-.quick-chip .chip-dot { width: 8px; height: 8px; border-radius: 50%; }
 .quick-chip .qc-tag {
   font-size: 10.5px;
   font-weight: 800;
@@ -1551,10 +1553,16 @@ button.flyers-quiet-row { cursor: pointer; }
 .src-chip.is-active .src-state { color: var(--brand); }
 /* Ranking explainer caption (A): grid is grouped by match quality, then priced. */
 .market-subnote {
-  margin: -2px 0 12px;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
   font-size: 12px;
   color: var(--muted);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
+@media (min-width: 720px) { .market-subnote { text-align: left; } }
 .market { margin-top: 4px; }
 .market-head {
   display: flex;
@@ -2404,8 +2412,23 @@ html[lang="ar"] .watch-row.is-compact .watch-name { text-align: right; }
   box-shadow: var(--shadow-sm);
   padding: 12px 16px;
 }
+/* The total stays in view while the shopper ticks their way down the list. */
+.cart-toolbar.is-sticky { position: sticky; top: calc(var(--topbar-h) + 6px + env(safe-area-inset-top)); z-index: 20; flex-wrap: nowrap; background: var(--surface); box-shadow: var(--shadow); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.cart-sum { display: grid; gap: 1px; min-width: 0; }
 .cart-total { font-size: 14px; color: var(--muted); }
-.cart-total strong { font-size: 18px; color: var(--text); font-weight: 900; margin-inline-start: 4px; }
+.cart-total strong { font-size: 21px; color: var(--text); font-weight: 900; margin-inline-start: 4px; }
+.cart-facts { font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.cart-facts > * { display: inline-block; white-space: nowrap; unicode-bidi: plaintext; }
+.cart-total, .cart-facts, .cart-ended span { unicode-bidi: plaintext; text-align: left; }
+.cart-saved { font-weight: 800; color: var(--good); }
+.cart-progress { position: absolute; left: 16px; right: 16px; bottom: 0; height: 3px; overflow: hidden; background: var(--surface-2); border-radius: 3px 3px 0 0; }
+.cart-progress span { display: block; height: 100%; background: var(--good); border-radius: inherit; }
+.cart-ended {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 12px 11px 16px;
+  font-size: 13px; font-weight: 600; line-height: 1.35; color: var(--warn); background: var(--warn-soft); border-radius: var(--radius);
+}
+.cart-ended button { flex: none; padding: 8px 13px; font: inherit; font-weight: 800; color: inherit; background: var(--surface); border: 0; border-radius: var(--pill); cursor: pointer; }
+.cart-end { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .cart-clear {
   font-size: 12.5px;
   font-weight: 700;
@@ -2413,17 +2436,19 @@ html[lang="ar"] .watch-row.is-compact .watch-name { text-align: right; }
   background: transparent;
   border: 1px solid var(--line);
   border-radius: var(--pill);
-  padding: 7px 14px;
+  padding: 9px 16px;
   cursor: pointer;
 }
-.cart-clear:hover { border-color: var(--bad, #dc2626); }
-.cart-toolbar { flex-wrap: wrap; }
+.cart-clear-bought { color: var(--text); }
+.cart-clear:hover { border-color: currentColor; }
+.cart-toolbar { position: relative; flex-wrap: wrap; }
 .cart-toolbar-actions { display: inline-flex; align-items: center; gap: 8px; margin-inline-start: auto; }
 .cart-share {
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 800;
   color: var(--on-color);
   background: var(--brand);
@@ -2628,7 +2653,14 @@ html[lang="ar"] .watch-row.is-compact .watch-name { text-align: right; }
   border-radius: var(--pill);
   padding: 4px 11px;
 }
-.cart-store-sub { font-size: 13.5px; font-weight: 800; }
+.cart-store-name { display: flex; align-items: center; gap: 10px; min-width: 0; color: inherit; text-decoration: none; }
+.cart-store-name .store-logo { flex: none; width: 34px; height: 34px; border-radius: 10px; }
+.cart-store-text { display: grid; min-width: 0; line-height: 1.25; }
+.cart-store-text strong { overflow: hidden; font-size: 15px; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
+.cart-store-name small { font-size: 12px; font-weight: 600; color: var(--muted); }
+.cart-store-sub { flex: none; display: grid; justify-items: end; font-size: 15px; font-weight: 900; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.cart-store-sub small { font-size: 12px; font-weight: 800; color: var(--good); }
+.cart-store-sub small.is-count { font-weight: 600; color: var(--muted); }
 .cart-item {
   display: flex;
   align-items: center;
@@ -2652,6 +2684,7 @@ html[lang="ar"] .watch-row.is-compact .watch-name { text-align: right; }
 .cart-info { flex: 1; min-width: 0; }
 .cart-name {
   margin: 0;
+  text-align: left;
   font-size: 13.5px;
   font-weight: 700;
   line-height: 1.35;
@@ -2664,7 +2697,10 @@ html[lang="ar"] .watch-row.is-compact .watch-name { text-align: right; }
 .cart-price strong { color: var(--brand); font-weight: 900; }
 .cart-price s { color: var(--muted); margin-inline-start: 6px; font-size: 12px; }
 .cart-line { color: var(--muted); margin-inline-start: 6px; font-size: 12px; }
-.cart-actions { margin: 4px 0 0; display: flex; gap: 12px; }
+.cart-what { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 4px 0 0; font-size: 12px; font-weight: 700; }
+.cart-what .card-days { font-size: 11px; }
+.cart-item.is-ended .cart-price strong { color: var(--muted); }
+.cart-actions { margin: 5px 0 0; display: flex; gap: 14px; }
 .cart-actions button {
   font-size: 12px;
   font-weight: 700;
@@ -2684,8 +2720,8 @@ html[lang="ar"] .watch-row.is-compact .watch-name { text-align: right; }
   flex: 0 0 auto;
 }
 .cart-qty button {
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   border: 1px solid var(--line);
   border-radius: var(--pill);
   background: var(--surface-2);
@@ -2809,14 +2845,11 @@ html[lang="ar"] .watch-row.is-compact .watch-name { text-align: right; }
   transition: transform 0.25s ease, opacity 0.25s ease;
 }
 .vv-title { display: flex; flex-direction: column; gap: 1px; min-width: 0; margin-right: auto; }
-.vv-store { font-size: 16px; font-weight: 800; letter-spacing: -0.2px; }
-.vv-date {
-  font-size: 12.5px;
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
+.vv-name { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
+.vv-store { flex: none; font-size: 16px; font-weight: 800; letter-spacing: -0.2px; }
+.vv-what, .vv-date { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vv-what { min-width: 0; }
+.vv-date { text-align: left; }
 .vv-zoomctl { display: flex; gap: 6px; }
 .vv-zoomctl button {
   width: 34px;
@@ -2857,7 +2890,7 @@ html[lang="ar"] .watch-row.is-compact .watch-name { text-align: right; }
    stands down on the very narrowest phones, where the header would overflow. */
 @media (max-width: 330px) { .vv-zoombtn span { display: none; } }
 
-.vv-close {
+.vv-close, .vv-share {
   width: 38px;
   height: 38px;
   flex: 0 0 auto;
@@ -2869,7 +2902,7 @@ html[lang="ar"] .watch-row.is-compact .watch-name { text-align: right; }
   border-radius: var(--pill);
   cursor: pointer;
 }
-.vv-close:hover { color: var(--text); background: var(--surface-3); }
+.vv-close:hover, .vv-share:hover { color: var(--text); background: var(--surface-3); }
 
 .vv-indicator {
   position: absolute;
@@ -3370,7 +3403,7 @@ html[lang="ar"] .watch-row.is-compact .watch-name { text-align: right; }
   width: 26px;
   height: 26px;
   margin-right: 2px;
-  border: 2px solid var(--line);
+  border: 2px solid color-mix(in srgb, var(--muted) 55%, transparent);
   border-radius: 50%;
   background: none;
   color: transparent;
@@ -3471,9 +3504,9 @@ html[lang="ar"] .watch-row.is-compact .watch-name { text-align: right; }
 @media (prefers-color-scheme: dark) { .browse-head-icon { background: hsl(var(--tint, 220) 32% 23%); } }
 
 .browse-chiprow {
-  display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 10px;
-  -webkit-overflow-scrolling: touch;
+  display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 10px; scrollbar-width: none;
 }
+.browse-chiprow::-webkit-scrollbar { display: none; }
 .browse-chiprow .quick-chip { flex: 0 0 auto; text-decoration: none; }
 .quick-chip.is-active {
   background: var(--brand-soft); color: var(--brand);
@@ -3505,6 +3538,11 @@ html[lang="ar"] .watch-row.is-compact .watch-name { text-align: right; }
 .pick:active { transform: scale(0.97); }
 .pick.is-active { color: var(--bg); background: var(--text); border-color: var(--text); }
 .pick-icon { font-size: 17px; line-height: 1; }
+.pick-count { font-size: 11.5px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pick.is-active .pick-count { color: inherit; opacity: 0.7; }
+.size-row { margin-top: -4px; margin-bottom: 8px; }
+.size-row[hidden] { display: none; }
+.size-row .pick { height: 34px; padding: 0 12px; font-size: 13px; }
 .pick-store {
   flex: none; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 15px;
   background: #fff; box-shadow: 0 0 0 1px var(--line); cursor: pointer;
@@ -3719,6 +3757,16 @@ html[lang="ar"] .watch-row.is-compact .watch-name { text-align: right; }
 }
 @media (min-width: 720px) { .toast { bottom: 24px; } }
 
+/* --- back to the top (toTop.js) --- */
+.to-top {
+  position: fixed; z-index: 45; right: 14px; bottom: calc(var(--tabbar-h) + 16px + env(safe-area-inset-bottom));
+  display: grid; place-items: center; width: 46px; height: 46px; padding: 0; color: var(--text);
+  background: var(--surface); border: 1px solid var(--line); border-radius: 50%; box-shadow: var(--shadow); cursor: pointer;
+  animation: fade-up 0.18s ease both;
+}
+.to-top[hidden] { display: none; }
+@media (min-width: 720px) { .to-top { right: 24px; bottom: 24px; } }
+
 /* --- the find box: Browse home, the brands page, inside a brand --- */
 .find { position: relative; margin: 0 0 12px; }
 .find-lens { position: absolute; left: 15px; top: 50%; transform: translateY(-50%); display: flex; color: var(--muted); pointer-events: none; }
@@ -3906,9 +3954,13 @@ html[lang="ar"] .watch-row.is-compact .watch-name { text-align: right; }
 .knowledge-tools button, .knowledge-check-reading { border:1px solid #8592aa66; border-radius:9px; background:transparent; color:inherit; padding:8px 12px; cursor:pointer; }
 .knowledge-tools button { margin-inline-start:auto; }
 .knowledge-meta { color:inherit; opacity:.72; font-size:12px; margin:7px 0 12px; }
-.search-suggestions { list-style:none; padding:4px; margin:5px 0 0; border:1px solid #8592aa66; border-radius:12px; max-height:330px; overflow:auto; }
+/* Over the page, under the box; --room is what the keyboard leaves (knowledgeUI.js). */
+.search-suggestions {
+  position:absolute; top:calc(100% - 3px); left:0; right:0; z-index:1; list-style:none; padding:5px; margin:0; max-height:var(--room, 60vh); overflow:auto; overscroll-behavior:contain;
+  background:var(--surface); border:1px solid var(--line); border-radius:16px; box-shadow:0 18px 44px rgba(15, 23, 42, 0.22);
+}
 .search-suggestions[hidden] { display:none; }
-.search-suggestions li { padding:10px 14px; border-radius:8px; cursor:pointer; }
+.search-suggestions li { padding:11px 14px; border-radius:11px; cursor:pointer; }
 .search-suggestions li:hover, .search-suggestions li[aria-selected="true"] { background:#6095e833; }
 .search-suggestions strong, .search-suggestions small { display:block; }
 .search-suggestions li.is-brand { padding:7px 10px 7px 8px; direction:ltr; }

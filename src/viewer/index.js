@@ -29,6 +29,9 @@ import { createSheet } from './sheet.js';
 import { priceStatus } from './priceStatus.js';
 import { createZoomMode, buildSequence, startIndexFor } from './zoomMode.js';
 import { rememberPosition, recallPosition } from './state.js';
+import { shareLink } from '../cartShare.js';
+import { toast } from '../toast.js';
+import { ICONS } from '../uiIcons.js';
 import { t, tn, dayText } from '../i18n.js';
 
 let viewerOpen = false;
@@ -65,14 +68,21 @@ function createLayerHistory(onEmpty) {
     back() {
       if (layers.length) history.back();
     },
-    // Close everything (the ✕ button): unwind every entry in one go.
+    // Close everything (the ✕ button): unwind every entry in one go. Going back
+    // takes a moment; whoever moves on to another screen waits for the answer,
+    // or the step back would undo that move.
     closeAll() {
-      if (!layers.length) return;
+      if (!layers.length) return Promise.resolve();
       closingAll = true;
       window.removeEventListener('popstate', onPop);
       const depth = layers.length;
       while (layers.length) layers.pop()();
+      const back = new Promise((done) => {
+        window.addEventListener('popstate', done, { once: true });
+        setTimeout(done, 700);
+      });
       history.go(-depth);
+      return back;
     },
     depth: () => layers.length,
   };
@@ -95,8 +105,8 @@ export function openBrochureViewer(b, storeName, opts = {}) {
   overlay.innerHTML = `
     <header class="vv-head">
       <div class="vv-title">
-        <span class="vv-store"></span>
-        <span class="vv-date"></span>
+        <span class="vv-name"><span class="vv-store"></span><span class="vv-what" dir="auto"></span></span>
+        <span class="vv-date" dir="auto"></span>
       </div>
       <span class="vv-zoomctl">
         <button type="button" class="vv-zoom-out" aria-label="${t('viewer.zoomOut')}">−</button>
@@ -107,6 +117,7 @@ export function openBrochureViewer(b, storeName, opts = {}) {
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5M8 11h6M11 8v6"/></svg>
         <span>${t('viewer.zoomMode')}</span>
       </button>
+      <button type="button" class="vv-share" aria-label="${t('viewer.share')}" title="${t('viewer.share')}">${ICONS.share}</button>
       <button type="button" class="vv-close" aria-label="${t('viewer.close')}">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
       </button>
@@ -117,7 +128,8 @@ export function openBrochureViewer(b, storeName, opts = {}) {
     <div class="vv-bottom"></div>`;
   const $$ = (sel) => overlay.querySelector(sel);
   $$('.vv-store').textContent = storeName;
-  $$('.vv-date').textContent = [b.title, brochureDateLabel(b)].filter(Boolean).join(' · ');
+  $$('.vv-what').textContent = b.title || '';
+  $$('.vv-date').textContent = brochureDateLabel(b);
   const stage = $$('.vv-stage');
   const bottom = $$('.vv-bottom');
   const closeBtn = $$('.vv-close');
@@ -158,6 +170,19 @@ export function openBrochureViewer(b, storeName, opts = {}) {
 
   hist.push(destroy); // the viewer itself is the bottom history layer
   closeBtn.addEventListener('click', () => hist.closeAll());
+
+  // A link to the page on screen (flyerLink.js opens it).
+  $$('.vv-share').addEventListener('click', async () => {
+    const link = new URLSearchParams({ brochure: b.id });
+    const page = canvas ? pageIndices[canvas.index()] : null;
+    if (Number.isInteger(page)) link.set('page', page);
+    const result = await shareLink({
+      title: [storeName, b.title].filter(Boolean).join(' — '),
+      url: `${window.location.origin}${window.location.pathname}#/brochures?${link}`,
+    });
+    if (result === 'copied') toast(t('viewer.linkCopied'));
+    else if (result === 'failed') toast(t('viewer.linkFailed'));
+  });
 
   /* --- keyboard ----------------------------------------------------------------- */
   function trapTab(e) {
@@ -425,8 +450,8 @@ export function openBrochureViewer(b, storeName, opts = {}) {
       // "Full comparison in Search": close the whole viewer stack, then hand
       // the query to the search page (app.js listens) — the entire
       // marketplace + summary machinery runs, nothing re-implemented here.
-      openSearch: (q) => {
-        hist.closeAll();
+      openSearch: async (q) => {
+        await hist.closeAll();
         window.dispatchEvent(new CustomEvent('supersearch:search-query', { detail: { query: q } }));
       },
     });

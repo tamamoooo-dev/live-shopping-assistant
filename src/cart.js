@@ -98,8 +98,18 @@ export function setQty(id, qty) {
   write(item.qty === 0 ? items.filter((it) => it.id !== id) : items);
 }
 
-export function removeFromCart(id) {
-  write(read().filter((it) => it.id !== id));
+// Undo of a removal: the lines come back as they were, to their own places.
+export function putBack(list) {
+  const items = read();
+  for (const line of list) if (!items.some((it) => it.id === line.id)) items.push(line);
+  // `list` comes from the page (newest first); the cart is kept oldest first.
+  write(items.sort((a, z) => (a.addedAt || '').localeCompare(z.addedAt || '')));
+}
+
+// Several lines at once (the ones already bought, the ones whose offer ended).
+export function removeLines(ids) {
+  const gone = new Set(ids);
+  write(read().filter((it) => !gone.has(it.id)));
 }
 
 // Mark an item bought while shopping (strike-through on the cart page; the
@@ -110,8 +120,4 @@ export function togglePurchased(id) {
   if (!item) return;
   item.purchased = !item.purchased;
   write(items);
-}
-
-export function clearCart() {
-  write([]);
 }

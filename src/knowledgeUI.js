@@ -52,7 +52,16 @@ export function initKnowledgeSearch(input, form, lookup = queryBrochureKnowledge
     }
     list.hidden = !found.length;
     input.setAttribute('aria-expanded', String(!!found.length));
+    fit();
   }
+  // The list floats over the page, so it ends where the keyboard begins.
+  function fit() {
+    if (list.hidden) return;
+    const screen = window.visualViewport;
+    const bottom = screen ? screen.offsetTop + screen.height : window.innerHeight;
+    list.style.setProperty('--room', `${Math.max(150, Math.round(bottom - list.getBoundingClientRect().top - 10))}px`);
+  }
+  window.visualViewport?.addEventListener('resize', fit);
   function finishTouch() {
     touch = null;
     const found = pendingPaint; pendingPaint = null;
