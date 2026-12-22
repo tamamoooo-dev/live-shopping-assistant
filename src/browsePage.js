@@ -26,7 +26,7 @@ import { el, createMarketplace } from './marketplace.js';
 import { ONLINE_STORES, BEST_EFFORT_ONLINE_STORES, rankOnlineResults } from './onlineStores.js';
 import { createFeed, loadPool, rankDeals, spotlight } from './deals.js';
 import { dealCard, dealSkeletons, riyals } from './dealCard.js';
-import { createDealList } from './dealList.js';
+import { createDealList, poolSource } from './dealList.js';
 import { RAIL, AHEAD, scopeSources, loader, pooled, emptyList, freshPrices, toolsRow, toListTop, listing } from './dealListing.js';
 import {
   DEPARTMENTS, DEPT_BY_ID, nodeName, backButton, choiceRow, departmentRow, storePicker, myStores, sortBar, viewToggle, savedView,
