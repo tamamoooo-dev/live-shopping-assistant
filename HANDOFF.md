@@ -1,7 +1,19 @@
 # Super Search — Project Handoff
 
-2026-12-22 App uplift, frontend only (HISTORY §77, live `2fd5ea7`). Go back with
-a `restore/2026-12-22-*` tag. New rules:
+2026-12-22 App uplift, frontend only (HISTORY §77 and §78, live `3941adb`). Go
+back with a `restore/2026-12-22-*` tag. New rules:
+- **A flyer product opens its product card, never its flyer** (owner,
+  2026-12-22): `openProductCard` (`productCard.js`), with "Open the <store>
+  flyer" as a button in it. Only Brochures and shared flyer links open the flyer.
+- **Whatever lies over a page goes through `openLayer`** (`layers.js`): one
+  history entry each, so Back and Escape close the top one.
+- **A Browse list is on screen before the engine answers**: the kept copy (up to
+  3 days old, ended offers left out), else its top taken from a wider list
+  (`knownDeals.js`). `readAhead.js` reads the likely lists while the engine is idle.
+- ⚠️ **Engine fix ready, NOT deployed** (needs the owner's OK): branch
+  `browse-fast` = `abf1e7f` in the owner's local engine repository, on
+  `58508a4`. Until then about three Browse lists use up D1's ten-second allowance
+  and it refuses the next ones; a first visit can wait 5-8 s.
 - **`node scripts/stamp.mjs` before every commit**: it writes the versions in
   `index.html`; sources import plain paths, never `?v=`. `stamp.test.mjs` fails
   on a stale one.
@@ -963,7 +975,9 @@ hop), `/resolve`, `/registry/maintain`, `GET/POST /registry/review`. CORS open
 | `providers/*.js` | Thin per-store strategies calling the connector (`CONNECTOR_BASE`) |
 | `app.js` | The shell since 2026-12-22: router, tabs with memory, badges, start-up |
 | `searchPage.js` `searchHome.js` `sizeChips.js` `bestValue.js` `dealSpot.js` | Search: the page and its addresses, the start page, size buttons, the Best value order, the discounts strip |
-| `dealListing.js` `dealCard.js` `brandsPage.js` `brandFinder.js` `brandTiles.js` | Browse: Biggest discounts, its cards, the brands page, its find box, the tiles |
+| `dealListing.js` `dealList.js` `dealCard.js` `brandsPage.js` `brandFinder.js` `brandTiles.js` | Browse: a list and its filters, its running cards (kept when it is redrawn), a card, the brands page, its find box, the tiles |
+| `productCard.js` `layers.js` `viewer/sheet.js` `viewer/measure.js` | The product card over any page (the viewer's own sheet), layers and Back |
+| `engineRead.js` `knownDeals.js` `readAhead.js` | Reading the engine: kept copies, two questions at a time, retries only while wanted; a list's top from a wider one; reading ahead |
 | `flyerShelf.js` `flyerCards.js` `storePage.js` | Brochures: which flyer leads, the cards, a store's page |
 | `appShell.js` (+ `/sw.js`) `pageMemory.js` `place.js` `toTop.js` | Kept app, return to the same place, redraw only what changed, to the top |
 | `match.js` | **Matching mirror** (rule 2): normalize, synonyms, families (3 tiers: derived > base > produce — fresh-produce nouns are flavour/ingredient modifiers, so "حليب فراولة"/"Strawberry Milk" stay milk), types, `parseSize` (w/ `src` count-trust marker), **`querySize`/`queryTokens`** (size-aware queries, rule 9), relevance, `sameProduct` equivalence, `matchStage`/`queryTokenPresence` (Search-Roadmap stages + SIZE CAP, rule 9 — directional flavour markers: Arabic بنكهة/بطعم/برائحة precede the flavour word, English flavoured/scented follow it), **`JOURNEY_POLICY` + `resolveJourneyPool`** (rule 10 — the shared gate ladder every comparison-shaped feature runs) |

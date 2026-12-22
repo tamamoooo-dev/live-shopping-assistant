@@ -47,6 +47,22 @@ WebKit and Android Chromium, including blur during a tap and source scope.
   the default) and Most offers (`#/browse/brands/offers`, the top 100 by live
   flyer offers). All three come from the cached `/browse` summary.
 
+## Since 2026-12-22
+
+- Addresses: `#/search?q=`, `#/browse/rail/drops[/<dept>]` (Biggest discounts),
+  `#/browse/dept/<id>`, `#/browse/aisle/<id>`, `#/browse/brands[/<order>[/<dept>]]`,
+  `#/browse/brand/<slug>[?q=]`, `#/brochures/store/<id>`. Filters replace the
+  address in place; Back leaves the list and returns to the same spot.
+- A product opens its product card; the flyer is a button in it. Back and Escape
+  close the top layer first: enlarged picture, flyer, card.
+- A list shows the kept copy at once, or its known top with empty places for the
+  rest, and never moves a card that is already on screen when more arrives. When
+  the engine stays silent the cards on screen stay; only a list with nothing to
+  show says so and offers to try again.
+- Search: size buttons under the box, the Best value order (price per kg, litre or
+  piece), the start page with the discounts strip. "Lowest price" is unchanged.
+- The app is kept on the phone and opens without a connection.
+
 ## Refresh
 
 After replacing the full archive, run from the frontend root:

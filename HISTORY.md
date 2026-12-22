@@ -8326,9 +8326,41 @@ was not changed. Each milestone is a tag on `main`:
 | `restore/2026-12-22-3-speed` | e52dae8 | kept app (`sw.js`), Brochures page |
 | `restore/2026-12-22-4-search-cart` | efc5a8e | Search start page, sizes, Best value, cart, logos |
 | `restore/2026-12-22-5-smooth` | 2fd5ea7 | lighter on slow phones |
+| `restore/2026-12-22-6-card-and-instant-browse` | 3941adb | §78 |
 
 Measured in headless Edge with the CPU slowed 4x, on a busy PC (noisy): search
 "milk" blocked 7.7-11.8 s in all, now 4.6-4.9 s; longest block of All brands
 4.2-5.7 s, now about 0.6-1 s. Matcher 1.9-2.1 s, now 0.22 s on 200 offers x 10
 queries with identical answers. First paint on a return visit 0.27 s.
 Not verified: a real iPhone, a real push notification through the new `sw.js`.
+
+## 78. The product card first, and Browse at once (2026-12-22)
+
+Owner: Browse "loads up to 4 secs", and a product in Search or
+Browse "loads the flyer unnecessarily; make the flyer an option in the product
+card".
+
+**Card.** A tap opened the whole flyer and laid the product sheet on it. The
+sheet now opens by itself over the page (`productCard.js`), 20-40 ms after the
+tap in a warm app, with the flyer as a button; closing the flyer comes back to
+the card. An unpriced product leads with "See the price in the <store> flyer".
+
+**Why Browse waited.** Not the network: the live log says `D1 DB is overloaded.
+Too many resources consumed within a 10 second window`. Asked calmly one after
+the other, 5 to 7 of 8 lists were refused. Each list read 570,000-600,000 rows
+(0.6-0.8 s): it joined a GROUP BY over all of `price_history` for the 120 cards of
+a page, and read each offer's 3 KB classification once per mention in the filter.
+
+**App (live).** Kept lists show whatever their age up to three days and are
+refreshed behind; a new list starts with its known top; reading ahead is calm;
+a list the shopper has left is not asked again. Live site, headless Edge: the
+next day home 0.24 s, departments 0-70 ms. A first visit still depends on the
+engine: 2-3 s, or 5-8 s while it refuses.
+
+**Engine (ready, not deployed).** `browse-fast` = `abf1e7f`: history only for the
+picked page, the classification once per offer, lists cached at the edge like
+the summary, the last copy when D1 refuses. 28,426 real offers with 527,000
+history rows: every column of 15 lists, the summary and 4 brand pages identical;
+same PC, drops 2.4 -> 0.4 s, a store 2.0 -> 0.1 s, a department 7-10 -> 3-4 s.
+What is left of a department is loading that JSON once per offer; a stored aisle
+column would remove it, at the price of a migration.
