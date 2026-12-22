@@ -956,3 +956,4 @@ const BRANDS = {
   "zoflora": [9],
 };
 export const brandInDept = (slug, dept) => Boolean(BRANDS[slug]?.includes(DEPTS.indexOf(dept)));
+export const deptsOfBrand = (slug) => (BRANDS[slug] || []).map((at) => DEPTS[at]);

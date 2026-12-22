@@ -7,6 +7,7 @@
 // shown while the list itself is read, and stays put when the rest arrives.
 
 import { bestFirst, dealPercent, localToday } from './deals.js';
+import { deptsOfBrand } from './brandDepts.js';
 
 const MOST = 24;
 const PARTS = {
@@ -26,18 +27,41 @@ export function noteList(params, offers) {
   read.set(key, { of: params, offers, floor: dealPercent(offers.at(-1)) });
 }
 
+// Of the lists that hold all of `want`, the one that reaches furthest down.
+function widest(want) {
+  const [wider] = [...read.values()]
+    .filter(({ of }) => every((part) => !of[part] || of[part] === want[part]))
+    .sort((a, b) => a.floor - b.floor);
+  return wider && {
+    floor: wider.floor,
+    offers: wider.offers.filter((offer) => every((part) => !want[part] || PARTS[part](offer) === want[part])),
+  };
+}
+
+// A brand is spread over departments, so few lists hold all of it. Its top is known
+// from theirs: the ones it mostly sells in, and any other it was met in, down to
+// where the first of them ends.
+function acrossDepartments(want) {
+  const main = deptsOfBrand(want.brand);
+  const seen = [...read.values()].map(({ of }) => of.dept).filter(Boolean);
+  const tops = [...new Set([...main, ...seen])]
+    .map((dept) => ({ top: widest({ ...want, dept }), counts: main.includes(dept) }))
+    .filter(({ top, counts }) => counts || top.offers.length)
+    .map(({ top }) => top);
+  return tops.length && tops.every(Boolean) ? {
+    floor: Math.max(...tops.map((top) => top.floor)),
+    offers: tops.flatMap((top) => top.offers),
+  } : null;
+}
+
 // The deals known to stand at the top of a list, best first; [] when none are.
 export function knownDeals({ stores = [], ...scope }, { discountedOnly = false } = {}) {
   const today = localToday();
   const tops = (stores.length ? stores : ['']).map((store) => {
     const want = { ...scope, store };
-    const wider = [...read.values()]
-      .filter(({ of }) => every((part) => !of[part] || of[part] === want[part]))
-      .sort((a, b) => a.floor - b.floor)[0]; // the one that reaches furthest down
-    return wider && {
-      floor: wider.floor,
-      offers: wider.offers.filter((offer) => every((part) => !want[part] || PARTS[part](offer) === want[part])),
-    };
+    const whole = widest(want);
+    const parts = want.brand && !want.dept && !want.aisle ? acrossDepartments(want) : null;
+    return parts && !(whole?.floor <= parts.floor) ? parts : whole;
   });
   if (!tops.every(Boolean)) return [];
   // Several stores: only as far down as every one of them is known.

@@ -1547,6 +1547,9 @@ button.flyers-quiet-row { cursor: pointer; }
 }
 .src-chip.is-active .src-state { color: var(--brand); }
 /* Ranking explainer caption (A): grid is grouped by match quality, then priced. */
+/* A cheaper offer takes its place in sight. Holding on to the cards below it, the
+   browser would carry the shopper away from it, down the page. */
+.market { overflow-anchor: none; }
 .market-subnote {
   flex: 1 1 0;
   min-width: 0;

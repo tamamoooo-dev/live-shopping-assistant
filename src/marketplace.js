@@ -37,6 +37,8 @@ import { BRAND_ASSETS } from './identityAssets.js';
 import { sizeChoices, isOfSize, sizeText } from './sizeChips.js';
 import { place } from './place.js';
 import { loadAhead, setPicture } from './pictures.js';
+import { whenStill } from './still.js';
+import { toast } from './toast.js';
 
 // Render both source languages with the same emphasis, regardless of query.
 export function productNameLines(offer, fallback = '') {
@@ -1055,17 +1057,62 @@ export function createMarketplace(root, stores, query = '', opts = {}) {
     return featuredContext(query, primary.map(entryPrice));
   }
 
-  // Stores that answer together share one redraw.
+  // Stores that answer together share one redraw. After the first one it comes twice
+  // a second at most, and never under the thumb. New offers take their places while
+  // the first row is in sight. A shopper who has read on keeps the list as it is: they
+  // are told once, two seconds later or when every store has answered, and find the new
+  // ones further up.
   let redrawDue = 0;
+  let drawnAt = -Infinity;
+  let drawnCount = 0;
+  let heldSince = 0;
+  let told = false;
+  const form = document.getElementById('search-form'); // stays fixed above the results
+  const edge = () => form?.getBoundingClientRect().bottom || 0;
+  const hasReadOn = () => {
+    const first = grid.firstElementChild?.getBoundingClientRect();
+    return Boolean(first?.height) && first.top + first.height / 2 < edge();
+  };
   function renderSoon() {
-    if (!redrawDue) redrawDue = setTimeout(render, 80);
+    if (redrawDue) return;
+    const wait = Math.max(80, 500 - (performance.now() - drawnAt));
+    redrawDue = setTimeout(() => whenStill(arrived), wait);
   }
-
-  function render() {
-    clearTimeout(redrawDue);
+  function arrived() {
+    const shown = [...grid.children];
+    const sameTop = () => {
+      const { asked } = ranked();
+      return shown.every((card, i) => asked[i] && drawnCards.get(asked[i])?.card === card);
+    };
+    if (pool.length === drawnCount || !hasReadOn() || sameTop()) {
+      render();
+      return;
+    }
     redrawDue = 0;
-    // The search engine produces the ranked list; the retailer filter only
-    // reduces which entries are shown.
+    if (told) return;
+    heldSince ||= performance.now();
+    if (!finished && performance.now() - heldSince < 2000) {
+      setTimeout(renderSoon, 500);
+      return;
+    }
+    told = true;
+    toast(t('deal.moreFound'), {
+      action: t('deal.show'),
+      ms: 6000,
+      onAction: () => {
+        window.scrollTo(0, head.getBoundingClientRect().top + window.scrollY - edge());
+        render();
+      },
+    });
+  }
+  new IntersectionObserver((entries) => {
+    if (entries.at(-1).isIntersecting && pool.length !== drawnCount) renderSoon();
+  }).observe(head);
+
+  // The search engine produces the ranked list; the store and the size picked only
+  // reduce which entries are shown. -> what was asked for and what is only related,
+  // best first; the unit it was ranked by; the sizes to choose from
+  function ranked() {
     const multiWord = queryTokens(query).length > 1;
     const band = (e) => entryBand(e, qFam, freshFam);
     const isAsked = (e) => isPrimaryPriceTier(entryStage(e, query), multiWord, band(e), qFam);
@@ -1082,6 +1129,29 @@ export function createMarketplace(root, stores, query = '', opts = {}) {
           byPrice: priceKey,
         })
       : { order: [...pool].sort(makeComparator(query, qFam, freshFam, sort, sort === 'featured' ? buildFeaturedContext() : null)) };
+    const view = activeStore ? ordered.filter((e) => entryMatchesFilter(e, activeStore)) : ordered;
+    let asked = [];
+    let related = [];
+    for (const e of view) {
+      (e.related || matchBadge(e, query, qFam, freshFam).cls === 'related' ? related : asked).push(e);
+    }
+    const ofSize = (e) => isOfSize(entrySize(e), activeSize);
+    // Another store may not have the size picked: then its whole list shows.
+    if (activeSize && !asked.some(ofSize)) activeSize = null;
+    const sizes = sizeChoices(asked.map(entrySize));
+    if (activeSize) {
+      asked = asked.filter(ofSize);
+      related = related.filter(ofSize);
+    }
+    return { asked, related, valueUnit, sizes };
+  }
+
+  function render() {
+    clearTimeout(redrawDue);
+    redrawDue = 0;
+    if (pool.length) drawnAt = performance.now();
+    drawnCount = pool.length;
+    const { asked, related, valueUnit, sizes } = ranked();
     for (const [sid, c] of chips) {
       const has = pool.some((e) => entryStoreId(e) === sid);
       const on = activeStore === sid;
@@ -1096,46 +1166,32 @@ export function createMarketplace(root, stores, query = '', opts = {}) {
       flyerChip.classList.toggle('is-active', flyersOn);
       flyerChip.setAttribute('aria-pressed', String(flyersOn));
     }
-    const view = activeStore ? ordered.filter((e) => entryMatchesFilter(e, activeStore)) : ordered;
-    let primaryView = [];
-    let relatedView = [];
-    for (const e of view) {
-      const badge = matchBadge(e, query, qFam, freshFam);
-      (e.related || badge.cls === 'related' ? relatedView : primaryView).push({ e, badge });
-    }
-    const ofSize = ({ e }) => isOfSize(entrySize(e), activeSize);
-    // Another store may not have the size picked: then its whole list shows.
-    if (activeSize && !primaryView.some(ofSize)) activeSize = null;
-    drawSizes(sizeChoices(primaryView.map(({ e }) => entrySize(e))));
-    if (activeSize) {
-      primaryView = primaryView.filter(ofSize);
-      relatedView = relatedView.filter(ofSize);
-    }
-    count.textContent = String(primaryView.length);
+    drawSizes(sizes);
+    count.textContent = String(asked.length);
     subnote.textContent =
       valueUnit
         ? t(`market.cheapestPer.${valueUnit}`)
         : sort === 'featured'
         ? t('market.sortedFeatured')
         : t('market.sortedPrice');
-    subnote.hidden = finished && !primaryView.length;
+    subnote.hidden = finished && !asked.length;
     section.classList.toggle('is-by-value', Boolean(valueUnit));
     const parts = [];
-    if (primaryView.length) {
-      place(grid, (expanded ? primaryView : primaryView.slice(0, DEFAULT_VISIBLE)).map(({ e }) => cardFor(e)));
+    if (asked.length) {
+      place(grid, (expanded ? asked : asked.slice(0, DEFAULT_VISIBLE)).map(cardFor));
       parts.push(grid);
-      if (primaryView.length > DEFAULT_VISIBLE) {
-        showAll.textContent = expanded ? t('market.showFewer') : t('market.showAll', { count: primaryView.length });
+      if (asked.length > DEFAULT_VISIBLE) {
+        showAll.textContent = expanded ? t('market.showFewer') : t('market.showAll', { count: asked.length });
         showAll.setAttribute('aria-expanded', String(expanded));
         parts.push(showAll);
       }
     } else if (finished) {
-      note.textContent = relatedView.length
+      note.textContent = related.length
         ? t('market.nonePrimary')
         : activeStore ? t('market.noneFromStore') : t('market.noneAnywhere');
       parts.push(note);
-    } else if (!relatedView.length) parts.push(skeleton);
-    relatedNow = relatedView.map(({ e }) => e);
+    } else if (!related.length) parts.push(skeleton);
+    relatedNow = related;
     if (relatedNow.length) {
       relatedHead.textContent = t('market.relatedResults', { count: relatedNow.length });
       drawRelated();
@@ -1210,7 +1266,7 @@ export function createMarketplace(root, stores, query = '', opts = {}) {
     },
     finish() {
       finished = true;
-      render();
+      renderSoon();
     },
     get size() {
       return pool.length;

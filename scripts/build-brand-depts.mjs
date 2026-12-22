@@ -71,6 +71,7 @@ const BRANDS = {
 ${lines.join('\n')}
 };
 export const brandInDept = (slug, dept) => Boolean(BRANDS[slug]?.includes(DEPTS.indexOf(dept)));
+export const deptsOfBrand = (slug) => (BRANDS[slug] || []).map((at) => DEPTS[at]);
 `);
 const live = summary.brands.filter((b) => brands[b.slug]).length;
 console.log(`${lines.length} brands (${known} from the knowledge file, ${asked} asked for); ${live} of ${summary.brands.length} on offer now`);

@@ -292,6 +292,10 @@ function renderDepartment(host, route, page) {
   });
 }
 
+// From this many offers on, most brands have more than one product family (6 of the 8
+// asked, 2026-12-22).
+const FAMILIES_FROM = 7;
+
 // A brand page opens on the brand, not on a filter: its mark, both names and
 // where it is on offer, then its product families, then the offers. Opened
 // from the find box ("tuna" → Goody), it shows that product first.
@@ -315,18 +319,25 @@ function renderBrand(host, route, page) {
   host.append(hero, families, flyerHead, inside.box);
 
   // The engine sends a brand's families with its first page; they describe the
-  // whole brand, so they are drawn once and stay whatever is filtered.
+  // whole brand, so they are drawn once and stay whatever is filtered. Their row is
+  // there from the start, with "All" alone: coming later, it would push the offers
+  // away from under the thumb.
+  const familyRow = (list) => families.replaceChildren(el('h2', 'browse-family-label', t('browse.brandFamilies')), choiceRow({
+    label: t('browse.brandFamilies'),
+    active: state.aisle,
+    items: [
+      { id: '', text: t('browse.allAisle') },
+      ...list.map((f) => ({ id: f.id, text: `${nodeName(f)} · ${f.offers}` })),
+    ],
+    onPick: (id) => { state.aisle = id; noteSpot({ family: id }); body.reload(); },
+  }));
+  let wanted = null; // the row, once the size of the brand is known
+  let known = null;
   const drawFamilies = (list) => {
-    if (families.childNodes.length || list.length < 2) return;
-    families.append(el('h2', 'browse-family-label', t('browse.brandFamilies')), choiceRow({
-      label: t('browse.brandFamilies'),
-      active: state.aisle,
-      items: [
-        { id: '', text: t('browse.allAisle') },
-        ...list.map((f) => ({ id: f.id, text: `${nodeName(f)} · ${f.offers}` })),
-      ],
-      onPick: (id) => { state.aisle = id; noteSpot({ family: id }); body.reload(); },
-    }));
+    if (known) return;
+    known = list;
+    if (list.length > (wanted ? 0 : 1) && wanted !== false) familyRow(list);
+    else families.replaceChildren();
   };
   // "Show more" rather than endless loading: the online results sit below.
   const body = listing(host, page, {
@@ -364,8 +375,10 @@ function renderBrand(host, route, page) {
       hero.querySelector('.star-btn').replaceWith(starButton(brand.slug, name));
       inside.hint(t('brands.inside', { name }));
     }
-    // A brand with a handful of offers has nothing to search through.
+    // A brand with a handful of offers has nothing to search through, or to divide.
     inside.box.hidden = !state.q && brand && brand.offers < 12;
+    wanted = brand ? brand.offers >= FAMILIES_FROM : null;
+    if (wanted && !known) familyRow([]);
     renderOnlineBrand(host, brand?.en || route.brand, page);
   });
 }
