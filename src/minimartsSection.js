@@ -18,7 +18,8 @@
 // offers first seen after this browser last opened that shop, also shown as a
 // badge on the Brochures tab.
 
-import { t, getLang } from './i18n.js';
+import { t, tn, getLang } from './i18n.js';
+import { engineRead } from './engineRead.js';
 import { addToCart } from './cart.js';
 
 const ENGINE_BASE = 'https://brochure-engine.tamamoooo.workers.dev';
@@ -60,23 +61,27 @@ function writeLocal(key, value) {
   }
 }
 
-async function loadMinimarts() {
-  const res = await fetch(`${ENGINE_BASE}/minimarts`);
-  if (!res.ok) throw new Error(`minimarts ${res.status}`);
-  cache = await res.json();
-  return cache;
-}
-
-// Counted phrases with Arabic's own forms: 1, 2, 3–10 ("few") and 11+
-// ("other"). A form a language does not define falls through to "other".
-function plural(key, count, params = {}) {
-  const forms = count === 1 ? ['one', 'other'] : count === 2 ? ['two', 'other'] : count >= 3 && count <= 10 ? ['few', 'other'] : ['other'];
-  for (const form of forms) {
-    const variant = `${key}.${form}`;
-    const text = t(variant, { ...params, count });
-    if (text !== variant) return text;
-  }
-  return t(key, { ...params, count });
+// The shops and their offers. The copy kept on the phone shows at once;
+// `onFresh` gets the newer one when it differs, and `now` waits for it (after
+// the owner changed the shops). Throws when there is nothing at all.
+const facts = (data) => JSON.stringify([
+  data.shops.map((s) => [s.username, s.status, s.title, s.nameAr, s.nameEn, s.logo]),
+  data.offers.map((o) => [o.id, o.name, o.price, o.lastPostedAt]),
+]);
+async function loadMinimarts({ now = false, onFresh = null } = {}) {
+  const data = await engineRead(`${ENGINE_BASE}/minimarts`, {
+    valid: (d) => Array.isArray(d?.shops) && Array.isArray(d?.offers),
+    same: (a, b) => facts(a) === facts(b),
+    freshFor: now ? 0 : 3 * 60000,
+    heldFor: now ? 0 : 8 * 3600000,
+    onFresh: (newer) => {
+      cache = newer;
+      onFresh?.(newer);
+    },
+  });
+  if (!data) throw new Error('minimarts: no answer');
+  cache = data;
+  return data;
 }
 
 function money(value) {
@@ -89,10 +94,10 @@ function ago(iso) {
   const ms = Date.now() - Date.parse(iso || '');
   if (!Number.isFinite(ms) || ms < 0) return '';
   const minutes = Math.floor(ms / 60000);
-  if (minutes < 60) return plural('minimarts.minutesAgo', Math.max(1, minutes));
+  if (minutes < 60) return tn('minimarts.minutesAgo', Math.max(1, minutes));
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return plural('minimarts.hoursAgo', hours);
-  return plural('minimarts.daysAgo', Math.floor(hours / 24));
+  if (hours < 24) return tn('minimarts.hoursAgo', hours);
+  return tn('minimarts.daysAgo', Math.floor(hours / 24));
 }
 
 // The owner's name for the shop in the page's language (the other language's
@@ -202,7 +207,7 @@ function paintBadge(data) {
 // Once at boot, so new mini mart offers show without opening the page.
 export async function refreshMinimartsBadge() {
   try {
-    paintBadge(await loadMinimarts());
+    paintBadge(await loadMinimarts({ onFresh: paintBadge }));
   } catch {
     /* the badge is a nicety; the page shows its own error */
   }
@@ -252,7 +257,7 @@ export function createMinimartsSection() {
     // Nothing to show anyone but the owner: the provider stays off the page.
     section.hidden = !owner && !data.shops.length;
     const live = data.offers.length;
-    tag.textContent = live ? plural('minimarts.offerCount', live) : t('minimarts.noOffersTag');
+    tag.textContent = live ? tn('minimarts.offerCount', live) : t('minimarts.noOffersTag');
     tag.className = `bstore-tag ${live ? 'is-live' : 'is-off'}`;
 
     if (owner && !shopsBtn) {
@@ -266,7 +271,7 @@ export function createMinimartsSection() {
       shopsBtn = null;
       setOpen(false);
     }
-    if (owner) renderManager(manager, data, refresh);
+    if (owner) renderManager(manager, data, () => refresh(true));
     if (owner && !data.shops.length) setOpen(true);
 
     if (!data.shops.length) {
@@ -278,9 +283,9 @@ export function createMinimartsSection() {
     paintBadge(data);
   };
 
-  const refresh = async () => {
+  const refresh = async (now = false) => {
     try {
-      render(await loadMinimarts());
+      render(await loadMinimarts({ now, onFresh: render }));
     } catch {
       body.replaceChildren(line('div', 'bstore-empty', t('minimarts.error')));
     }
@@ -288,7 +293,7 @@ export function createMinimartsSection() {
 
   if (cache) render(cache);
   refresh();
-  section.refreshMinimarts = refresh; // every later visit to the page
+  section.refreshMinimarts = () => refresh(); // every later visit to the page
   return section;
 }
 
@@ -308,7 +313,7 @@ function shopTile(shop, offers, seen) {
   if (offers.length) {
     const fresh = offers.filter((o) => isNew(o, seen)).length;
     const count = el('span', `browse-brand-count${fresh ? ' is-new' : ''}`, `📄 ${offers.length}`);
-    count.title = fresh ? t('minimarts.newCount', { count: fresh }) : plural('minimarts.offerCount', offers.length);
+    count.title = fresh ? t('minimarts.newCount', { count: fresh }) : tn('minimarts.offerCount', offers.length);
     count.setAttribute('aria-label', count.title);
     icon.append(count);
   } else {
@@ -338,7 +343,12 @@ export async function renderMinimartShop(container, username) {
 
   let data = cache;
   try {
-    data = await loadMinimarts();
+    data = await loadMinimarts({
+      // Newer offers slide in while the shopper is still at the top.
+      onFresh: () => {
+        if (minimartShopFromHash() === username && window.scrollY < 160) renderMinimartShop(container, username);
+      },
+    });
   } catch {
     if (!data) {
       view.replaceChildren(line('div', 'bstore-empty', t('minimarts.error')));
@@ -359,7 +369,7 @@ export async function renderMinimartShop(container, username) {
   const hero = el('div', 'browse-brand-hero');
   const meta = el('div', 'browse-brand-meta');
   meta.append(line('h1', null, shopName(shop, username)));
-  const facts = [offers.length ? plural('minimarts.offerCount', offers.length) : t('minimarts.noOffersTag')];
+  const facts = [offers.length ? tn('minimarts.offerCount', offers.length) : t('minimarts.noOffersTag')];
   if (shop.address) facts.push(shop.address);
   meta.append(line('p', 'browse-brand-stats', facts.join(' · ')));
   hero.append(shopIcon(shop), meta);
@@ -471,7 +481,7 @@ function offerCard(offer, fresh, shop) {
   // What it buys is the shop's own words ("3 حبات", "الشريط", "260 جم"):
   // isolated, so an English line around it keeps its order. The pieces come
   // first; a size beside them moves to the name's line (owner, 2026-11-06).
-  const qty = offer.count > 1 ? `${offer.count} ${offer.unit || plural('minimarts.piece', offer.count)}` : offer.unit;
+  const qty = offer.count > 1 ? `${offer.count} ${offer.unit || tn('minimarts.piece', offer.count)}` : offer.unit;
   const buys = el('span', 'mm-qty');
   buys.append(el('bdi', null, qty || offer.size || t('minimarts.each')));
   priceRow.append(buys);
@@ -524,7 +534,7 @@ function cartButton(offer, shop) {
   const button = el('button', 'mm-cart', t('minimarts.addCart'));
   button.type = 'button';
   button.addEventListener('click', () => {
-    const deal = offer.count > 1 ? `${offer.count} ${offer.unit || plural('minimarts.piece', offer.count)}` : null;
+    const deal = offer.count > 1 ? `${offer.count} ${offer.unit || tn('minimarts.piece', offer.count)}` : null;
     addToCart({
       id: `mm:${offer.id}`,
       store: `mm:${offer.username}`,
@@ -656,7 +666,7 @@ function renderManager(manager, data, refresh) {
         const shop = out.shop ? shopName(out.shop, out.shop.username) : link;
         fresh.textContent = out.status === 'blocked'
           ? t('minimarts.addedBlocked', { shop })
-          : plural('minimarts.added', out.queued || 0, { shop });
+          : tn('minimarts.added', out.queued || 0, { shop });
       }
     } catch {
       note.className = 'mm-add-note is-error';

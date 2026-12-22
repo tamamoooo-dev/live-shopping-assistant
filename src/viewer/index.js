@@ -29,21 +29,14 @@ import { createSheet } from './sheet.js';
 import { priceStatus } from './priceStatus.js';
 import { createZoomMode, buildSequence, startIndexFor } from './zoomMode.js';
 import { rememberPosition, recallPosition } from './state.js';
-import { t, tn } from '../i18n.js';
+import { t, tn, dayText } from '../i18n.js';
 
 let viewerOpen = false;
 
-function fmtDate(iso) {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
-}
-
 // A human date label for a brochure: its validity window if known, else edition.
 export function brochureDateLabel(b) {
-  const from = fmtDate(b.validFrom);
-  const to = fmtDate(b.validTo);
+  const from = dayText(b.validFrom);
+  const to = dayText(b.validTo);
   if (from && to) return `${from} – ${to}`;
   return from || to || b.edition || '';
 }

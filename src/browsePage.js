@@ -20,13 +20,14 @@
 // with a way to try again. Flyer prices are machine-read, so every card opens
 // the flyer it came from.
 
-import { loadBrowseSummary, browseOffers } from './brochure.js';
+import { loadBrowseSummary } from './brochure.js';
 import { createMemory, adaptiveSearch } from './core.js';
 import { el, createMarketplace } from './marketplace.js';
 import { ONLINE_STORES, BEST_EFFORT_ONLINE_STORES, rankOnlineResults } from './onlineStores.js';
-import { createFeed, loadPool, rankDeals, spotlight, offerHas } from './deals.js';
+import { createFeed, loadPool, rankDeals, spotlight } from './deals.js';
 import { dealCard, dealSkeletons, riyals } from './dealCard.js';
-import { createDealList, poolSource } from './dealList.js';
+import { createDealList } from './dealList.js';
+import { RAIL, AHEAD, scopeSources, loader, pooled, emptyList, freshPrices, toolsRow, toListTop, listing } from './dealListing.js';
 import {
   DEPARTMENTS, DEPT_BY_ID, nodeName, backButton, choiceRow, departmentRow, storePicker, myStores, sortBar, viewToggle, savedView,
 } from './browseTools.js';
@@ -39,7 +40,6 @@ import { noteSpot } from './pageMemory.js';
 import { toast } from './toast.js';
 import { t } from './i18n.js';
 
-const RAIL = 'drops';
 const STRIP = 12; // cards in the home strip
 const onlineMemory = createMemory('app');
 
@@ -82,91 +82,6 @@ export function initBrowsePage(back = null) {
 // The address of the list on screen, without a history step.
 function setAddress(hash) {
   if (location.hash !== hash) history.replaceState(history.state, '', hash);
-}
-
-/* --- shared bits -------------------------------------------------------------- */
-
-// What a list reads from the engine: one list, or one per chosen store.
-function scopeSources({ dept = '', aisle = '', brand = '', stores = [], order = 'discount' }) {
-  const where = brand ? { brand, ...(aisle ? { aisle } : {}), sort: order }
-    : aisle ? { aisle, sort: order }
-      : dept ? { dept, sort: order }
-        : { rail: RAIL };
-  return stores.length ? stores.map((store) => ({ ...where, store })) : [where];
-}
-
-// The engine's pages, telling the page when a kept first page turned out old.
-const loader = (onFresh = null) => (params) =>
-  browseOffers(params, { onFresh: params.offset ? null : onFresh });
-
-// Deals that take a moment to gather, as a list source. `start()` gives them,
-// or null when nothing could be read (then "Try again" starts it once more).
-function pooled(start) {
-  let inner = null;
-  return {
-    async next(count) {
-      if (!inner) {
-        const deals = await start();
-        if (!deals) return { deals: [], grown: [], done: false, failed: true };
-        inner = poolSource(deals);
-      }
-      return inner.next(count);
-    },
-  };
-}
-const AHEAD = 48; // offers left when the next page is asked for
-
-// Nothing to show: with stores chosen, the way out is one tap.
-function emptyList(picker) {
-  return () => {
-    const box = el('div', 'browse-empty');
-    if (!myStores().length) {
-      box.textContent = t('browse.empty');
-      return box;
-    }
-    box.appendChild(el('p', null, t('stores.none')));
-    const btn = el('button', 'browse-more', t('stores.showAll'));
-    btn.type = 'button';
-    btn.addEventListener('click', () => picker.clear());
-    box.appendChild(btn);
-    return box;
-  };
-}
-
-// Newer prices behind the list on screen. Near the top (or while the page is
-// still finding its place again) they slide in under as many cards as were up;
-// further down the shopper is asked, so nothing moves under a thumb.
-function freshPrices(page, redraw) {
-  let told = false;
-  return () => {
-    if (told || !page.live()) return;
-    told = true;
-    if (window.scrollY < 160) redraw(true);
-    else {
-      toast(t('deal.updated'), {
-        action: t('deal.show'),
-        ms: 6000,
-        onAction: () => {
-          if (!page.live()) return;
-          window.scrollTo(0, 0);
-          redraw(false);
-        },
-      });
-    }
-  };
-}
-
-function toolsRow(...nodes) {
-  const row = el('div', 'deal-tools');
-  row.append(...nodes);
-  return row;
-}
-
-// After a filter changes deep in a list, start reading it from its top.
-function toListTop(anchor) {
-  const bar = document.querySelector('.topbar');
-  const top = anchor.getBoundingClientRect().top + window.scrollY - (bar ? bar.offsetHeight : 0);
-  if (window.scrollY > top) window.scrollTo(0, Math.max(0, top));
 }
 
 /* --- home ----------------------------------------------------------------------- */
@@ -384,49 +299,6 @@ function renderDeals(host, route, page) {
 }
 
 /* --- listings: a department, a brand ------------------------------------------------- */
-
-// The shared lower half: stores, order, grid or list, and the running list.
-// `scope()` says what to read right now, `typed()` what the shopper searches
-// for inside the list, and `nothing()` draws the answer when that finds nothing.
-function listing(host, page, { scope, auto = true, onFamilies = null, typed = () => '', nothing = null }) {
-  const state = { order: page.back?.order === 'price' ? 'price' : 'discount' };
-  const slot = el('div', 'browse-slot');
-  const top = el('div');
-  const picker = storePicker({ onChange: () => { reload(); toListTop(top); } });
-  const empty = emptyList(picker);
-  const list = createDealList(slot, {
-    view: savedView(), auto, empty: () => (typed() && nothing ? nothing() : empty()), onShown: (count) => noteSpot({ shown: count }),
-  });
-  const sort = sortBar({
-    active: state.order,
-    options: ['discount', 'price'].map((id) => ({ id, text: t(`browse.sort.${id}`) })),
-    onPick: (id) => { state.order = id; noteSpot({ order: id }); reload(); toListTop(top); },
-  });
-  top.append(picker, toolsRow(sort, viewToggle({ onChange: (view) => list.setView(view) })));
-  host.append(top, slot);
-
-  let turn = 0;
-  function reload({ count = 0, quiet = false } = {}) {
-    const mine = ++turn;
-    const read = loader(freshPrices(page, (keep) => {
-      if (mine === turn) reload({ count: keep ? Math.max(count, list.shown) : 0, quiet: true });
-    }));
-    const load = async (params) => {
-      const data = await read(params);
-      if (data?.families && page.live()) onFamilies?.(data.families);
-      return data;
-    };
-    const text = typed();
-    list.show(createFeed({
-      load,
-      sort: state.order,
-      ahead: text ? 0 : AHEAD,
-      keep: text ? (offer) => offerHas(offer, text) : null,
-      sources: scopeSources({ ...scope(), stores: myStores(), order: state.order }),
-    }), { count, quiet });
-  }
-  return { reload, top };
-}
 
 function renderDepartment(host, route, page) {
   const state = { dept: route.dept, aisle: route.aisle };

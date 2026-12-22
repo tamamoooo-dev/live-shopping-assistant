@@ -12,6 +12,7 @@ export const ICONS = {
   list: icon('<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01" stroke-width="3"/>', 17),
   search: icon('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/>', 18),
   back: icon('<path d="M15 5l-7 7 7 7"/>', 20),
+  forward: icon('<path d="M9 5l7 7-7 7"/>', 18),
   close: icon('<path d="M6 6l12 12M18 6L6 18"/>', 16),
   up: icon('<path d="M12 19V5M6 11l6-6 6 6"/>', 20),
   star: icon('<path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.6 9.7l5.8-.8z"/>', 18),

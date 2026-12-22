@@ -33,10 +33,10 @@ export const nodeName = (node) => (getLang() === 'ar' ? node.ar || node.en : nod
 /* --- the way out ---------------------------------------------------------------- */
 
 // Back to where the shopper was, at the place they left; on a page opened from
-// a link, to the Browse home.
-export function backButton() {
+// a link, to `home`.
+export function backButton(home = '#/browse') {
   const link = el('a', 'page-back');
-  link.href = '#/browse';
+  link.href = home;
   link.innerHTML = ICONS.back;
   link.title = t('nav.back');
   link.setAttribute('aria-label', link.title);

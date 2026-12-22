@@ -10,6 +10,9 @@
 //   • the files the app starts with, so they load side by side. Found one
 //     import at a time they took six rounds, 4.4 seconds on a cold start
 //     (measured 2026-12-22).
+// The "build" above them is a version of the whole page. The copy of the app
+// kept on a device (sw.js) checks files against their versions, and a page
+// knows by the build that a newer app is out.
 // Sources import plain paths ('./cart.js'); versions never go in a source file.
 // src/stamp.test.mjs fails when a file changed and this was not run.
 
@@ -22,10 +25,13 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const START = '<!-- versions:start (written by scripts/stamp.mjs, not by hand) -->';
 const END = '<!-- versions:end -->';
 const ENTRY = 'src/app.js';
+// Fetched by the code, not imported; found through the map all the same.
+const DATA = ['data/brochure-suggestions.json.gz', 'data/brochure-knowledge.json.gz'];
 
 // Working copies may hold CRLF; what is served never does.
 const readText = (root, file) => fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n/g, '\n');
-const version = (root, file) => createHash('sha256').update(readText(root, file)).digest('hex').slice(0, 10);
+const digest = (content) => createHash('sha256').update(content).digest('hex').slice(0, 10);
+const version = (root, file) => digest(/\.gz$/.test(file) ? fs.readFileSync(path.join(root, file)) : readText(root, file));
 
 export function listModules(root = ROOT, dir = 'src') {
   return fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap((entry) => {
@@ -78,12 +84,13 @@ export function startupModules(root = ROOT, entry = ENTRY) {
   return order;
 }
 
-export function versionBlock(root = ROOT) {
+export function versionBlock(root = ROOT, build = '') {
   const at = (file) => `./${file}?v=${version(root, file)}`;
-  const map = listModules(root).map((file) => `    "./${file}":"${at(file)}"`).join(',\n');
+  const map = [...listModules(root), ...DATA].map((file) => `    "./${file}":"${at(file)}"`).join(',\n');
   // The map has to come before the first module the page mentions.
   return [
     START,
+    `  <meta name="build" content="${build}" />`,
     `  <link rel="stylesheet" href="${at('styles.css')}" />`,
     `  <script type="importmap">{"imports":{\n${map}\n  }}</script>`,
     ...startupModules(root).slice(1).map((file) => `  <link rel="modulepreload" href="${at(file)}" />`),
@@ -97,7 +104,8 @@ export function stamped(root = ROOT) {
   const from = html.indexOf(START);
   const to = html.indexOf(END);
   if (from < 0 || to < from) throw new Error('index.html has lost its "versions" marks');
-  return html.slice(0, from) + versionBlock(root) + html.slice(to + END.length);
+  const page = (build) => html.slice(0, from) + versionBlock(root, build) + html.slice(to + END.length);
+  return page(digest(page('')));
 }
 
 export const isStamped = (root = ROOT) => stamped(root) === readText(root, 'index.html');

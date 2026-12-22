@@ -8,9 +8,6 @@
 // (same id, no priceStatus). Everything in the viewer that needs a real price
 // (the price row, Add to list, comparison deltas, the history position) asks
 // this one function instead of reading `offer.price` directly.
-//
-// A new module on purpose: its importers are versioned (?v=), and a brand-new
-// URL can never be served from a stale cache without this export.
 
 import { t } from '../i18n.js';
 

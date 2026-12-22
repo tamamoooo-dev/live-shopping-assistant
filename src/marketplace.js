@@ -29,7 +29,7 @@ import { featuredScore, featuredContext, recordChoice, isPrimaryPriceTier } from
 import { unitPriceLabel } from './compare.js';
 import { openWatchDialog, openFlyerWatch } from './priceAlerts.js';
 import { addToCart } from './cart.js';
-import { t, tn, getLang } from './i18n.js';
+import { t, tn, getLang, dayText } from './i18n.js';
 import { RELAY_STORES, openRelayDialog, relayNote } from './browserRelay.js';
 import { discountDot, discountNumber } from './discountStatus.js';
 import { BRAND_ASSETS } from './identityAssets.js';
@@ -61,14 +61,6 @@ export function el(tag, cls, text) {
 
 export function money(value, currency = 'SAR') {
   return value == null ? '' : `${Number(value).toFixed(2)} ${currency}`;
-}
-
-export function fmtDateShort(iso) {
-  if (!iso) return '';
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime())
-    ? ''
-    : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 }
 
 // The fallback query for the 07:00/19:00 monitoring rounds.
@@ -478,7 +470,7 @@ export function daysTag(validTo) {
     : n === 0 ? t('market.lastDay')
       : t(`market.daysLeft.${n === 1 ? 'one' : getLang() === 'ar' && n > 10 ? 'many' : 'other'}`, { count: n });
   const tag = el('span', `card-days${n < 0 ? ' is-ended' : n <= 1 ? ' is-urgent' : ''}`, text);
-  tag.title = t('market.flyerUntil', { date: fmtDateShort(validTo) });
+  tag.title = t('market.flyerUntil', { date: dayText(validTo) });
   return tag;
 }
 

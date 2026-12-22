@@ -3,9 +3,11 @@
 
 let box = null;
 let timer = 0;
+let frame = 0;
 
 export function hideToast() {
   clearTimeout(timer);
+  cancelAnimationFrame(frame); // put away before it was even drawn
   box?.classList.remove('is-shown');
 }
 
@@ -33,7 +35,8 @@ export function toast(text, { action = '', onAction = null, ms = 3400 } = {}) {
     box.appendChild(btn);
   }
   // A frame first, so the entrance animates on a box that was just made.
-  requestAnimationFrame(() => box.classList.add('is-shown'));
+  cancelAnimationFrame(frame);
+  frame = requestAnimationFrame(() => box.classList.add('is-shown'));
   clearTimeout(timer);
   timer = setTimeout(hideToast, ms);
 }

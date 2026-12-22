@@ -27,6 +27,7 @@ import { cartCount, CART_EVENT } from './cart.js';
 import { t, tn, applyI18n, initLangSwitch } from './i18n.js';
 import { initProfile } from './profile.js';
 import { arrive, settleAt } from './pageMemory.js';
+import { startAppShell } from './appShell.js';
 import { BROCHURES_SOURCE_ID, splitSearchSources } from './searchSources.js';
 import {
   ONLINE_STORES,
@@ -123,7 +124,7 @@ function route() {
   }
   if (!back) window.scrollTo(0, 0);
   if (name === 'browse') initBrowsePage(back); // re-renders per sub-route hash
-  if (name === 'brochures') initBrochuresPage(); // idempotent, lazy first render
+  if (name === 'brochures') initBrochuresPage(back); // the list is built once and refreshed
   if (name === 'alerts') initAlertsPage(true); // fresh state on every visit
   if (name === 'cart') initCartPage(); // local data, re-rendered per visit
   if (back) settleAt(back.y);
@@ -391,6 +392,12 @@ renderChips();
 renderHomeChips();
 route();
 if (!pageSearch.hidden) input.focus();
-loadBrochures(); // warm the weekly-flyer cache (flyer cards open their brochure from it)
-refreshAlertsBadge(); // unseen price alerts -> badge on the Alerts tab
-refreshMinimartsBadge(); // new mini mart offers -> badge on the Brochures tab
+// What nobody waits for comes after the page's own lists: the engine answers
+// only a few questions at a time.
+setTimeout(() => {
+  loadBrochures(); // an offer's card opens its flyer from this list
+  refreshAlertsBadge(); // unseen price alerts -> badge on the Alerts tab
+  refreshMinimartsBadge(); // new mini mart offers -> badge on the Brochures tab
+}, 1500);
+startAppShell(); // the app kept on this device, and moving to a newer one
+window.lsaStarted = true; // the check in index.html: this copy of the app works

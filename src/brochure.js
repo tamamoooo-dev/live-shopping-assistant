@@ -11,7 +11,6 @@
 //
 //   Engine base:  https://brochure-engine.tamamoooo.workers.dev
 //   GET /brochures                        -> { count, brochures: [BrochureDoc] }
-//   GET /brochures/history?store=&region= -> all editions, newest first
 //   GET /asset/<key>                      -> stored bytes (page images, meta.json, PDFs)
 //   GET /prices?q=<query>                 -> { lowest, latest[], variants[], observations,
 //                                             weeks, firstSeen, trend } (derived, stage-gated)
@@ -57,14 +56,6 @@ export const ENGINE_STORES = [
 const ENGINE_STORE_BY_ID = Object.fromEntries(ENGINE_STORES.map((s) => [s.id, s]));
 const REGION = 'central'; // the personal tool is Riyadh-scoped (HANDOFF §10)
 
-// Search-store id -> the brochure provider { store, region } it corresponds to.
-// Only stores that exist in BOTH engines map; amazon and noon have no brochure
-// provider, so they simply get no flyer link.
-const BROCHURE_STORE = {};
-for (const s of ENGINE_STORES) {
-  if (s.search) BROCHURE_STORE[s.search] = { store: s.id, region: REGION };
-}
-
 export function storeLabel(id) {
   if (!id) return '';
   const s = ENGINE_STORE_BY_ID[id];
@@ -81,83 +72,21 @@ export function storeColor(id) {
 // --- current brochures (the engine's is_current view) ------------------------
 // A store may hold SEVERAL current brochures at once (the main weekly flyer
 // plus smaller concurrent promos), so the cache keeps a LIST per store.
-// Fetched once and cached for the page session (they change weekly, so a single
-// fetch per visit keeps the engine polled gently). Never throws.
-let brochuresPromise = null;
-export function loadBrochures() {
-  if (!brochuresPromise) {
-    brochuresPromise = fetch(`${ENGINE_BASE}/brochures`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j) => {
-        const byStore = {};
-        for (const b of (j && j.brochures) || []) {
-          const key = `${b.store}:${b.region}`;
-          (byStore[key] = byStore[key] || []).push(b);
-        }
-        // An answer without flyers is a failed read: the next caller asks again.
-        if (!Object.keys(byStore).length) brochuresPromise = null;
-        return byStore;
-      })
-      .catch(() => {
-        brochuresPromise = null;
-        return {};
-      });
-  }
-  return brochuresPromise;
-}
-
-// Order brochures for display, MAIN WEEKLY FLYER FIRST — never prefer a 1-page
-// promo over the main brochure: active before inactive, in-app viewable before
-// external links, then most pages (from the cached meta.json, which the covers
-// and viewer need anyway), then the latest validTo. Never throws.
-export async function orderBrochures(brochures) {
-  const scored = await Promise.all(
-    (brochures || []).map(async (b) => {
-      let pages = 0;
-      if (!isExternalBrochure(b)) {
-        const data = await loadBrochurePages(b);
-        pages = data ? data.pages.length : 0;
-      }
-      return { b, pages };
-    }),
-  );
-  scored.sort(
-    (a, z) =>
-      (isActiveBrochure(z.b) ? 1 : 0) - (isActiveBrochure(a.b) ? 1 : 0) ||
-      (isExternalBrochure(a.b) ? 1 : 0) - (isExternalBrochure(z.b) ? 1 : 0) ||
-      z.pages - a.pages ||
-      (z.b.validTo || '').localeCompare(a.b.validTo || ''),
-  );
-  return scored.map((s) => s.b);
-}
-
-// The BEST current brochure for a SEARCH store id (the one the search page's
-// flyer chip shows), or null if that store has none.
-export async function brochureForStore(searchStoreId) {
-  const map = BROCHURE_STORE[searchStoreId];
-  if (!map) return null;
-  const byStore = await loadBrochures();
-  const list = byStore[`${map.store}:${map.region}`] || [];
-  if (!list.length) return null;
-  return (await orderBrochures(list))[0];
-}
-
-// --- edition history (the Brochures page's substrate) ------------------------
-// All editions the engine holds for one store, newest first. Cached per store
-// per page session. Never throws.
-const historyCache = new Map();
-export function loadStoreEditions(storeId, region = REGION) {
-  const key = `${storeId}:${region}`;
-  if (!historyCache.has(key)) {
-    historyCache.set(
-      key,
-      fetch(`${ENGINE_BASE}/brochures/history?store=${storeId}&region=${region}`)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((j) => ((j && j.brochures) || []))
-        .catch(() => []),
-    );
-  }
-  return historyCache.get(key);
+// Read through engineRead: the kept list shows at once, and `onFresh` gets the
+// newer one when it differs. A store with nothing running keeps its last flyer
+// in the list. Never throws; {} when there is no answer at all.
+const flyersByStore = (data) => {
+  const byStore = {};
+  for (const b of data?.brochures || []) (byStore[`${b.store}:${b.region}`] ||= []).push(b);
+  return byStore;
+};
+const flyerSet = (data) => data.brochures.map((b) => `${b.id} ${b.checksum} ${b.validTo}`).sort().join('\n');
+export async function loadBrochures({ onFresh = null } = {}) {
+  return flyersByStore(await engineRead(`${ENGINE_BASE}/brochures`, {
+    valid: (data) => Boolean(data?.brochures?.length),
+    same: (a, b) => flyerSet(a) === flyerSet(b),
+    onFresh: onFresh && ((data) => onFresh(flyersByStore(data))),
+  }));
 }
 
 // --- validity ---------------------------------------------------------------
@@ -176,14 +105,6 @@ export function isActiveBrochure(b) {
   const today = todayYMD();
   if (b.validTo) return b.validTo >= today && (!b.validFrom || b.validFrom <= today);
   return !!b.isCurrent;
-}
-
-// Whole days until a brochure expires: 0 = ends today, null = undated.
-export function daysLeft(b) {
-  if (!b || !b.validTo) return null;
-  const ms = new Date(`${b.validTo}T23:59:59`) - new Date();
-  if (Number.isNaN(ms)) return null;
-  return Math.max(0, Math.floor(ms / 86400000));
 }
 
 // Is this brochure an EXTERNAL link rather than an in-app viewable page set?
@@ -215,7 +136,7 @@ export function pdfAssetUrl(b) {
 // The brochure's page images, served through the engine, for the in-app viewer.
 // Reads the stored meta.json (which lists pages[]; the /brochures row omits
 // them, HANDOFF §12.D.2). Returns { pages, title, validFrom, validTo } or null.
-// Cached per brochure. Never throws.
+// Cached per brochure; a failed read is asked again. Never throws.
 const pagesCache = new Map();
 export function loadBrochurePages(b) {
   if (!b || !b.storageKey) return Promise.resolve(null);
@@ -239,7 +160,11 @@ export function loadBrochurePages(b) {
           const indices = ordered.map((p) => p.index);
           return { pages, pageIds, indices, title: meta.title, validFrom: meta.validFrom, validTo: meta.validTo };
         })
-        .catch(() => null),
+        .catch(() => null)
+        .then((data) => {
+          if (!data) pagesCache.delete(b.storageKey);
+          return data;
+        }),
     );
   }
   return pagesCache.get(b.storageKey);
@@ -318,13 +243,6 @@ export function loadHotspots(b, { fresh = false } = {}) {
     hotspotsCache.set(b.id, entry);
   }
   return hotspotsCache.get(b.id).promise;
-}
-
-// The first page image (the brochure "cover") for card thumbnails, or null
-// (PDF and link brochures have no page images).
-export async function loadBrochureCover(b) {
-  const data = await loadBrochurePages(b);
-  return data && data.pages.length ? data.pages[0] : null;
 }
 
 // --- structured flyer offers (the price-comparison substrate) -----------------

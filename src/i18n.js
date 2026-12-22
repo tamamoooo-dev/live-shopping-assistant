@@ -256,6 +256,10 @@ const STRINGS = {
     // App shell / navigation
     'app.skipToContent': 'Skip to content',
     'app.brandHome': 'Super Search home',
+    'app.newVersion': 'A newer version is ready',
+    'app.refresh': 'Refresh',
+    'app.offline': 'No connection. Showing what was saved',
+    'app.online': 'Back online',
     'nav.primary': 'Primary',
     'nav.search': 'Search',
     'nav.browse': 'Browse',
@@ -297,23 +301,32 @@ const STRINGS = {
 
     // Brochures page
     'brochures.title': 'Weekly brochures',
-    'brochures.lead': 'Current flyers from Riyadh stores — viewed right here, page by page.',
-    'brochures.storeSection': '{store} brochures',
     'brochures.searchStore': 'Search this store',
-    'brochures.currentFlyer': 'Current flyer',
-    'brochures.currentFlyers': '{count} current flyers',
-    'brochures.noCurrent': 'No current flyer',
     'brochures.linkGone': 'This flyer is no longer available.',
-    'brochures.noneNow': 'No current brochure right now — check back after the weekly refresh.',
-    'brochures.noneHeld': 'No brochures held for this store yet.',
-    'brochures.badge.expired': 'Expired',
-    'brochures.badge.endsToday': 'Ends today',
-    'brochures.badge.endsTomorrow': 'Ends tomorrow',
-    'brochures.badge.current': 'Current',
+    'brochures.noneHeld': 'No flyers from this store yet',
     'brochures.weeklyFlyer': '{store} weekly flyer',
     'brochures.officialPage': 'Official offers page ↗',
     'brochures.pdfBrochure': 'PDF brochure',
-    'brochures.pages': '{count} pages',
+    'flyers.main': 'This week’s flyers',
+    'flyers.count.one': '{count} flyer',
+    'flyers.count.other': '{count} flyers',
+    'flyers.stores.one': '{count} store',
+    'flyers.stores.other': '{count} stores',
+    'flyers.newCount.one': '{count} new',
+    'flyers.newCount.other': '{count} new',
+    'flyers.new': 'New',
+    'flyers.pages.one': '{count} page',
+    'flyers.pages.other': '{count} pages',
+    'flyers.moreFrom': 'More from {store}',
+    'flyers.seeAll': 'See all {count}',
+    'flyers.showAll': 'Show all {count} flyers',
+    'flyers.page': 'Open page {page}',
+    'flyers.quiet': 'No flyer right now',
+    'flyers.lastEnded': 'The last one ended {date}',
+    'flyers.failed': 'The flyers could not be loaded.',
+    'flyers.open': 'Open the flyer',
+    'flyers.deals': 'Biggest discounts at {store}',
+    'flyers.pickStore': 'Stores',
 
     // Mini marts (minimartsSection.js) — shops' own Snapchat story offers
     'minimarts.title': 'Mini marts',
@@ -1118,6 +1131,10 @@ const STRINGS = {
     // App shell / navigation
     'app.skipToContent': 'تخطَّ إلى المحتوى',
     'app.brandHome': 'الصفحة الرئيسية لـ Super Search',
+    'app.newVersion': 'نسخة أحدث من التطبيق جاهزة',
+    'app.refresh': 'تحديث',
+    'app.offline': 'لا يوجد اتصال، نعرض آخر ما حُفظ',
+    'app.online': 'عاد الاتصال',
     'nav.primary': 'التنقل الرئيسي',
     'nav.search': 'بحث',
     'nav.browse': 'تصفح',
@@ -1159,23 +1176,39 @@ const STRINGS = {
 
     // Brochures page
     'brochures.title': 'النشرات الأسبوعية',
-    'brochures.lead': 'أحدث نشرات متاجر الرياض — تُعرض هنا مباشرةً، صفحةً صفحة.',
-    'brochures.storeSection': 'نشرات {store}',
     'brochures.searchStore': 'ابحث في هذا المتجر',
-    'brochures.currentFlyer': 'نشرة حالية',
-    'brochures.currentFlyers': '{count} نشرات حالية',
-    'brochures.noCurrent': 'لا توجد نشرة حالية',
     'brochures.linkGone': 'لم تعد هذه النشرة متاحة.',
-    'brochures.noneNow': 'لا توجد نشرة حالية الآن — عُد بعد التحديث الأسبوعي.',
-    'brochures.noneHeld': 'لا توجد نشرات محفوظة لهذا المتجر بعد.',
-    'brochures.badge.expired': 'منتهية',
-    'brochures.badge.endsToday': 'تنتهي اليوم',
-    'brochures.badge.endsTomorrow': 'تنتهي غدًا',
-    'brochures.badge.current': 'حالية',
+    'brochures.noneHeld': 'لا توجد نشرات من هذا المتجر بعد',
     'brochures.weeklyFlyer': 'النشرة الأسبوعية لـ {store}',
     'brochures.officialPage': 'صفحة العروض الرسمية ↗',
     'brochures.pdfBrochure': 'نشرة PDF',
-    'brochures.pages': '{count} صفحات',
+    'flyers.main': 'نشرات هذا الأسبوع',
+    'flyers.count.one': 'نشرة واحدة',
+    'flyers.count.two': 'نشرتان',
+    'flyers.count.few': '{count} نشرات',
+    'flyers.count.other': '{count} نشرة',
+    'flyers.stores.one': 'متجر واحد',
+    'flyers.stores.two': 'متجران',
+    'flyers.stores.few': '{count} متاجر',
+    'flyers.stores.other': '{count} متجرًا',
+    'flyers.newCount.one': 'واحدة جديدة',
+    'flyers.newCount.two': 'اثنتان جديدتان',
+    'flyers.newCount.other': '{count} جديدة',
+    'flyers.new': 'جديدة',
+    'flyers.pages.one': 'صفحة واحدة',
+    'flyers.pages.two': 'صفحتان',
+    'flyers.pages.few': '{count} صفحات',
+    'flyers.pages.other': '{count} صفحة',
+    'flyers.moreFrom': 'المزيد من {store}',
+    'flyers.seeAll': 'عرض الكل ({count})',
+    'flyers.showAll': 'عرض كل النشرات ({count})',
+    'flyers.page': 'افتح الصفحة {page}',
+    'flyers.quiet': 'لا توجد نشرة حاليًا',
+    'flyers.lastEnded': 'انتهت آخر نشرة {date}',
+    'flyers.failed': 'تعذّر تحميل النشرات.',
+    'flyers.open': 'افتح النشرة',
+    'flyers.deals': 'أكبر التخفيضات في {store}',
+    'flyers.pickStore': 'المتاجر',
 
     // الميني ماركت (minimartsSection.js)
     'minimarts.title': 'الميني ماركت',
@@ -1798,15 +1831,30 @@ export function t(key, params) {
   return interpolate(str, params);
 }
 
-// Count-sensitive translate: picks `${key}.one` when count === 1, else
-// `${key}.other`, and always exposes `count` to the template. Falls back to the
-// bare key if no variant exists.
+// Count-sensitive translate: picks the form the language uses for the count
+// (`.one` / `.other`; Arabic also has `.two`, `.few` for 3–10 and `.many` for
+// 11–99, where a text defines them), else `${key}.other`, and always exposes
+// `count` to the template. Falls back to the bare key if no variant exists.
+const pluralRules = new Intl.PluralRules(current);
 export function tn(key, count, params = {}) {
   const merged = { ...params, count };
-  const variant = count === 1 ? `${key}.one` : `${key}.other`;
   const table = STRINGS[current] || STRINGS.en;
-  if (table[variant] != null || STRINGS.en[variant] != null) return t(variant, merged);
+  const form = `${key}.${pluralRules.select(count)}`;
+  if (table[form] != null) return t(form, merged);
+  const other = `${key}.other`;
+  if (table[other] != null || STRINGS.en[other] != null) return t(other, merged);
   return t(key, merged);
+}
+
+// A day in the app's language ("22 Dec"), the year only when it is not this one
+// or `withYear` asks for it. Always the Gregorian day with plain digits, as the
+// flyers print it: left to itself, a phone set to Saudi Arabia writes Hijri.
+export function dayText(iso, withYear = false) {
+  const d = iso ? new Date(iso) : null;
+  if (!d || Number.isNaN(d.getTime())) return '';
+  const options = { day: 'numeric', month: 'short' };
+  if (withYear || d.getFullYear() !== new Date().getFullYear()) options.year = 'numeric';
+  return d.toLocaleDateString(current === 'ar' ? 'ar-u-ca-gregory-nu-latn' : 'en-GB', options);
 }
 
 // Persist the choice and reload so every view re-renders through this layer.

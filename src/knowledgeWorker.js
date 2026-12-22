@@ -2,23 +2,23 @@ import { createBrochureKnowledge } from './brochureKnowledge.js';
 
 let indexPromise;
 let suggestionPromise;
-function readIndex(file) {
-  return fetch(new URL(`../data/${file}`, import.meta.url))
+function readIndex(url) {
+  return fetch(url)
     .then(async response => {
       if (!response.ok) throw Error('Index unavailable');
       const stream = response.body.pipeThrough(new DecompressionStream('gzip'));
       return createBrochureKnowledge(await new Response(stream).json());
     });
 }
-function load(suggestionsOnly) {
-  if (suggestionsOnly) return suggestionPromise ||= readIndex('brochure-suggestions.json.gz?v=20261023.search2')
+function load(suggestionsOnly, files) {
+  if (suggestionsOnly) return suggestionPromise ||= readIndex(files.suggestions)
     .catch(error => { suggestionPromise = null; throw error; });
-  return indexPromise ||= readIndex('brochure-knowledge.json.gz?v=20261023.archive1')
+  return indexPromise ||= readIndex(files.knowledge)
     .catch(error => { indexPromise = null; throw error; });
 }
-self.onmessage = async ({ data: { id, action, query, options, observation } }) => {
+self.onmessage = async ({ data: { id, action, files, query, options, observation } }) => {
   try {
-    const index = await load(action === 'suggest');
+    const index = await load(action === 'suggest', files);
     let result;
     if (action === 'facets') result = index.facets(options.selected, options.lang);
     else if (action === 'suggest') result = index.suggest(query, options);

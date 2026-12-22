@@ -25,23 +25,12 @@
 import { sizeLabel } from './match.js';
 import { eachPriceLabel, unitPriceLabel } from './compare.js';
 import { addToCart } from './cart.js';
-import { t, tn } from './i18n.js';
+import { t, tn, dayText } from './i18n.js';
 import { discountDot } from './discountStatus.js';
 
 // --- rendering helpers ---------------------------------------------------------
 function money(v, c = 'SAR') {
   return v == null ? '' : `${Number(v).toFixed(2)} ${c}`;
-}
-function fmtDate(iso) {
-  if (!iso) return '';
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
-}
-// "Jul 9" — for inline record dates (Other sizes), where the year is noise.
-function fmtDateShort(iso) {
-  if (!iso) return '';
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 }
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -335,7 +324,7 @@ export function summaryElement(s, storeLabelFn = (x) => x, opts = {}) {
     toggle.setAttribute('aria-expanded', 'false');
     toggle.title = vlabel;
     toggle.appendChild(el('span', 'sh-badge', t('summary.history.badge')));
-    const when = low.observedAt ? fmtDateShort(low.observedAt) : low.edition || '';
+    const when = low.observedAt ? dayText(low.observedAt) : low.edition || '';
     const sizeTag = hh.variant && hh.variant.label ? ` · ${hh.variant.label}` : '';
     toggle.appendChild(
       el(
@@ -372,8 +361,8 @@ export function summaryElement(s, storeLabelFn = (x) => x, opts = {}) {
         'div',
         'sh-detail',
         `${lowLabel}${hh.variant && hh.variant.label ? ` (${hh.variant.label})` : ''}: ${money(low.price)} ${t('alerts.atStore', { store: storeLabelFn(low.store) })}${
-          low.observedAt ? ` · ${fmtDate(low.observedAt)}` : low.edition ? ` · ${low.edition}` : ''
-        }${hh.verdict === 'building' && hh.firstSeen ? ` · ${t('summary.history.recordingSince', { date: fmtDate(hh.firstSeen) })}` : ''}`,
+          low.observedAt ? ` · ${dayText(low.observedAt)}` : low.edition ? ` · ${low.edition}` : ''
+        }${hh.verdict === 'building' && hh.firstSeen ? ` · ${t('summary.history.recordingSince', { date: dayText(hh.firstSeen) })}` : ''}`,
       ),
     );
     if (hh.latest && hh.latest.length) {
@@ -407,7 +396,7 @@ export function summaryElement(s, storeLabelFn = (x) => x, opts = {}) {
           hh.otherVariants
             .slice(0, 4)
             .map((v) => {
-              const when = v.low && v.low.observedAt ? ` · ${fmtDateShort(v.low.observedAt)}` : '';
+              const when = v.low && v.low.observedAt ? ` · ${dayText(v.low.observedAt)}` : '';
               return `${v.label} ${money(v.low.price)}${when}`;
             })
             .join('  ·  '),

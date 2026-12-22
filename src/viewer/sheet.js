@@ -19,7 +19,7 @@ import { productFamily, productType } from '../match.js';
 import { buildInsights, historyQuery, offerSize, fmtMoney } from './insights.js';
 import { structureOfferName } from './productName.js';
 import { priceStatus } from './priceStatus.js';
-import { t, tn, getLang } from '../i18n.js';
+import { t, tn, getLang, dayText } from '../i18n.js';
 import { discountMarkHtml } from '../discountStatus.js';
 import { sameProductRows, valueOf, lineQuery } from './sameProduct.js';
 import { valueHistory } from './valueHistory.js';
@@ -70,25 +70,6 @@ const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) =>
     c === '&' ? '&amp;' : c === '<' ? '&lt;' : c === '>' ? '&gt;' : c === '"' ? '&quot;' : '&#39;',
   );
-
-function fmtDate(iso) {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
-}
-
-// A day and month ("14 Sep"), the year only when it is not this year.
-function fmtDay(iso) {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const opts = { day: 'numeric', month: 'short' };
-  if (d.getFullYear() !== new Date().getFullYear()) opts.year = 'numeric';
-  // In the app's language; Arabic keeps the Gregorian flyer dates and Western
-  // digits, as the prices beside them.
-  return d.toLocaleDateString(getLang() === 'ar' ? 'ar-u-ca-gregory-nu-latn' : 'en-GB', opts);
-}
 
 // The engine's value figure as the card prints it: "1kg 15.98", "1L 4.50",
 // "2.10 each". Never computed here, only formatted.
@@ -334,7 +315,7 @@ export function createSheet(host, ctx) {
     const todayYMD = new Date().toISOString().slice(0, 10);
     const ended = !!(offer.validTo && offer.validTo < todayYMD);
     const until = offer.validTo
-      ? t(ended ? 'sheet.ended' : 'sheet.until', { date: fmtDate(offer.validTo) })
+      ? t(ended ? 'sheet.ended' : 'sheet.until', { date: dayText(offer.validTo) })
       : '';
     // Structured display fields (productName.js): per-language name lines,
     // brand and size each in their own field — never the raw merged OCR
@@ -582,7 +563,7 @@ export function createSheet(host, ctx) {
     const detail = (p, withStore) => {
       if (!p.line) return esc(t('sheet.thisOfferTag'));
       const l = p.line;
-      const bits = [withStore ? storeLabel(l.store) : '', l.size || '', `${fmtNum(l.price)} ${cur}`, fmtDay(l.validFrom)];
+      const bits = [withStore ? storeLabel(l.store) : '', l.size || '', `${fmtNum(l.price)} ${cur}`, dayText(l.validFrom)];
       // Each bit isolated, so a Latin store name and an Arabic date keep their order.
       return bits.filter(Boolean).map((b) => `<bdi>${esc(b)}</bdi>`).join(' · ');
     };
@@ -596,7 +577,7 @@ export function createSheet(host, ctx) {
     bodyEl.innerHTML = `${row(t('sheet.lowestHere', { store: storeLabel(offer.store) }), vh.here, false)}${
       row(t('sheet.lowestAnywhere'), vh.anywhere, true)}
       <div class="ps-h-row"><span>${esc(t('sheet.thisOffer'))}</span><b><span dir="auto">${esc(valueText(vh.mine))}</span> ${badge}</b></div>
-      <p class="ps-vh-note">${esc(t('sheet.lowestValueNote', { n: vh.count + 1, date: fmtDay(vh.since) }))}</p>`;
+      <p class="ps-vh-note">${esc(t('sheet.lowestValueNote', { n: vh.count + 1, date: dayText(vh.since) }))}</p>`;
     box.hidden = false;
   }
 
