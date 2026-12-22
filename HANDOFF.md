@@ -1,6 +1,6 @@
 # Super Search — Project Handoff
 
-2026-12-22 App uplift, frontend only (HISTORY §77 to §79, live `0407702`). Go
+2026-12-22 App uplift, frontend only (HISTORY §77 to §79, live `b6c0e1f`). Go
 back with a `restore/2026-12-22-*` tag. New rules:
 - **The owner uses the app almost only on an iPhone** (owner, 2026-12-22: "the pc
   version is not important"). Speed and looks are judged in Safari's engine at
@@ -14,6 +14,10 @@ back with a `restore/2026-12-22-*` tag. New rules:
   `:hover` look outside `@media (hover: hover)` (it sticks after a tap), a field
   under 16 px (the page zooms), work begun in the first two seconds that the first
   screen does not need (`later` in `app.js`).
+- **Nothing moves under a thumb.** Rows that come later get their room from the
+  start; search results change in place only while the first row is in sight, and
+  never while the screen is touched (`still.js`). Measured with Chromium's
+  `layout-shift` entries at iPhone size: 0 on every page.
 - **Store pictures go through `pictures.js`**, which asks the store's server for the
   size a card shows. HungerStation's originals are 1.6 to 10 MB each.
 - **A flyer product opens its product card, never its flyer** (owner,
@@ -23,7 +27,8 @@ back with a `restore/2026-12-22-*` tag. New rules:
   history entry each, so Back and Escape close the top one.
 - **A Browse list is on screen before the engine answers**: the kept copy (up to
   3 days old, ended offers left out), else its top taken from a wider list
-  (`knownDeals.js`). `readAhead.js` reads the likely lists while the engine is idle.
+  (`knownDeals.js`; a brand's top from its departments' lists). `readAhead.js` reads
+  the likely lists while the engine is idle.
 - ⚠️ **Engine fix ready, NOT deployed** (needs the owner's OK): branch
   `browse-fast` = `abf1e7f` in the owner's local engine repository, on
   `58508a4`. Until then about three Browse lists use up D1's ten-second allowance
@@ -990,7 +995,7 @@ hop), `/resolve`, `/registry/maintain`, `GET/POST /registry/review`. CORS open
 | `productCard.js` `layers.js` `viewer/sheet.js` `viewer/measure.js` | The product card over any page (the viewer's own sheet), layers and Back |
 | `engineRead.js` `knownDeals.js` `readAhead.js` | Reading the engine: kept copies, two questions at a time, retries only while wanted; a list's top from a wider one; reading ahead |
 | `firstScreen.js` (+ a script in `index.html`) | What the app showed first last time is fetched while the app itself still loads |
-| `pictures.js` | A store's picture at card size, and asked for two screens before it is scrolled to |
+| `pictures.js` `still.js` | A store's picture at card size, and asked for two screens before it is scrolled to; waiting for the thumb |
 | `flyerShelf.js` `flyerCards.js` `storePage.js` | Brochures: which flyer leads, small covers (made in a worker, kept, prepared ahead), the cards, a store's page |
 | `appShell.js` (+ `/sw.js`) `pageMemory.js` `place.js` `toTop.js` | Kept app, return to the same place, redraw only what changed, to the top |
 | `match.js` | **Matching mirror** (rule 2): normalize, synonyms, families (3 tiers: derived > base > produce — fresh-produce nouns are flavour/ingredient modifiers, so "حليب فراولة"/"Strawberry Milk" stay milk), types, `parseSize` (w/ `src` count-trust marker), **`querySize`/`queryTokens`** (size-aware queries, rule 9), relevance, `sameProduct` equivalence, `matchStage`/`queryTokenPresence` (Search-Roadmap stages + SIZE CAP, rule 9 — directional flavour markers: Arabic بنكهة/بطعم/برائحة precede the flavour word, English flavoured/scented follow it), **`JOURNEY_POLICY` + `resolveJourneyPool`** (rule 10 — the shared gate ladder every comparison-shaped feature runs) |

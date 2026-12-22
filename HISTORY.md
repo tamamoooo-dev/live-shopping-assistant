@@ -8328,6 +8328,7 @@ was not changed. Each milestone is a tag on `main`:
 | `restore/2026-12-22-5-smooth` | 2fd5ea7 | lighter on slow phones |
 | `restore/2026-12-22-6-card-and-instant-browse` | 3941adb | §78 |
 | `restore/2026-12-22-7-iphone` | 0407702 | §79 |
+| `restore/2026-12-22-8-steady` | b6c0e1f | §79, the last part |
 
 Measured in headless Edge with the CPU slowed 4x, on a busy PC (noisy): search
 "milk" blocked 7.7-11.8 s in all, now 4.6-4.9 s; longest block of All brands
@@ -8406,6 +8407,20 @@ compiler, so the numbers are for comparing, not a real phone's.
 Also: the all-brands page measures before it changes anything (half the work) and
 comes back exactly as it was left; pictures are asked for two screens ahead; the
 product card asks the engine one question less.
+
+**Then: steady (tag 8).**
+- A brand opened for the first time waited 1.5-3 s for the engine. Its top is now
+  taken from the lists of the departments it sells in, which the phone holds: first
+  products after 0.1-0.4 s for 214 of 814 brands (46 of the 60 largest). Compared
+  with the real lists of eleven brands: 73 offers known, all where they belong
+  (one pair with the same discount swapped).
+- The row "inside the brand" came with the answer and pushed the offers down 74
+  points. It has its room from the start (brands with 7 or more offers).
+- In Search the first cards changed up to four times while stores answered, also
+  under the thumb. And a browser that holds on to the card in view carried the
+  shopper away from the cheaper offers arriving above it (scrolled from 620 to 1731
+  in one search). Now: in place while the first row is in sight, otherwise nothing
+  moves and one message leads there.
 
 Not verified: a real iPhone. The database fix of §78 is still not deployed, so a
 list nobody has opened yet can wait 2-3 s, and longer while D1 refuses.
