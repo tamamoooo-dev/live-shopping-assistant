@@ -82,12 +82,16 @@ export function sameDeal(a, b) {
   return sameWords(a.nameAr, b.nameAr) === true;
 }
 
+// Dates as the engine writes them sort as they are; localeCompare would load the
+// rules of a whole alphabet for it, the slowest step of a list's first drawing.
+const laterFirst = (a, b) => (a === b ? 0 : a > b ? -1 : 1);
+
 // The listing a deal shows: the one that read the whole pack, then the one
 // valid longest, then one with a picture, then the fuller name.
 function pickLead(offers) {
   return offers.slice().sort((a, b) =>
     Number(countMissed(a, b) && b.packageContents.pack > 1) - Number(countMissed(a, b) && a.packageContents.pack > 1)
-    || String(b.validTo || '').localeCompare(String(a.validTo || ''))
+    || laterFirst(String(a.validTo || ''), String(b.validTo || ''))
     || Number(Boolean(b.imageUrl)) - Number(Boolean(a.imageUrl))
     || String(b.name || '').length - String(a.name || '').length)[0];
 }

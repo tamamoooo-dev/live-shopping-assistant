@@ -20,13 +20,15 @@
 import { takeEarly } from './firstScreen.js';
 
 const HOUR = 3600000;
-const SHELF = 'lsa-market-v1'; // Cache API bucket
-const SHELF_MAX = 60;
+// Kept on the phone (Cache API), the oldest going first. Searches have a place of
+// their own, or they would push the lists out.
+const LISTS = { name: 'lsa-market-v1', most: 60 };
+export const SEARCHES = { name: 'lsa-searches-v1', most: 30 };
 const MEMORY_MAX = 80;
 
 const real = {
   fetch: (...args) => fetch(...args),
-  shelf: () => (typeof caches === 'undefined' ? null : caches.open(SHELF)),
+  shelf: (name) => (typeof caches === 'undefined' ? null : caches.open(name)),
   now: () => Date.now(),
   wait: (ms) => new Promise((done) => setTimeout(done, ms)),
 };
@@ -68,11 +70,13 @@ async function inTurn(job) {
 
 /* --- the copy on the phone -------------------------------------------------- */
 
-async function held(url) {
+const placeOf = (onPhone) => (onPhone === true ? LISTS : onPhone);
+
+async function held(url, onPhone = true) {
   try {
     const early = await takeEarly(url);
     if (early) return early;
-    const shelf = await io.shelf();
+    const shelf = await io.shelf(placeOf(onPhone).name);
     const kept = shelf && (await shelf.match(url));
     if (!kept) return null;
     return { at: Number(kept.headers.get('x-kept-at')) || 0, data: await kept.json() };
@@ -81,17 +85,18 @@ async function held(url) {
   }
 }
 
-async function keep(url, data) {
+async function keep(url, data, onPhone) {
   try {
-    const shelf = await io.shelf();
+    const { name, most } = placeOf(onPhone);
+    const shelf = await io.shelf(name);
     if (!shelf) return;
     await shelf.put(url, new Response(JSON.stringify(data), {
       headers: { 'Content-Type': 'application/json', 'x-kept-at': String(io.now()) },
     }));
     const keys = await shelf.keys();
-    if (keys.length <= SHELF_MAX) return;
+    if (keys.length <= most) return;
     // Oldest out. Keys come back in the order they were put.
-    for (const key of keys.slice(0, keys.length - SHELF_MAX)) await shelf.delete(key);
+    for (const key of keys.slice(0, keys.length - most)) await shelf.delete(key);
   } catch {
     /* no room: the app works the same, only without the head start */
   }
@@ -131,7 +136,7 @@ async function insist(url, asked, valid, onPhone) {
         if (res.ok) {
           if (!valid(data)) return null; // not a list: asking again changes nothing
           remember(url, { at: io.now(), data });
-          if (onPhone) keep(url, data);
+          if (onPhone) keep(url, data, onPhone);
           return data;
         }
         if (res.status < 500 && res.status !== 429) return null;
@@ -156,7 +161,7 @@ async function insist(url, asked, valid, onPhone) {
 //   heldFor    how old a kept copy may be to be shown while a newer one loads
 //   lastResort how old a kept copy may be when the engine cannot be reached
 //   same       whether two answers read the same (then onFresh stays silent)
-//   onPhone    false for answers not worth keeping between visits (a search)
+//   onPhone    where a copy is kept between visits (SEARCHES), or false
 //   wanted     () => whether the shopper is still where this was asked for
 export async function engineRead(url, {
   valid = Boolean, freshFor = HOUR / 6, heldFor = 8 * HOUR, lastResort = 72 * HOUR, same = null, onFresh = null,
@@ -166,7 +171,7 @@ export async function engineRead(url, {
   const recent = memory.get(url);
   if (recent && now - recent.at < freshFor) return recent.data;
 
-  const copy = recent || (onPhone ? await held(url) : null);
+  const copy = recent || (onPhone ? await held(url, onPhone) : null);
   if (copy && now - copy.at < freshFor) {
     remember(url, copy);
     return copy.data;
@@ -193,6 +198,11 @@ export async function engineHeld(url, youngerThan = 24 * HOUR) {
 
 // Asked once, for nobody yet; whoever opens it meanwhile makes it insist.
 export const engineOnce = (url, { valid = Boolean } = {}) => ask(url, valid, true, { tries: 0 });
+
+// The shopper cleared what they searched for: the answers go with it.
+export const forgetSearches = () => {
+  if (typeof caches !== 'undefined') caches.delete(SEARCHES.name).catch(() => {});
+};
 
 // Asked whatever is held: the copy turned out not to know something.
 export const engineAnew = (url, { valid = Boolean } = {}) => ask(url, valid, true);

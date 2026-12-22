@@ -1,6 +1,6 @@
 // engineRead.test.mjs — run: node src/engineRead.test.mjs
 import assert from 'node:assert/strict';
-import { engineRead, engineHeld, engineOnce, engineAnew, engineIdleFor, _setEngineIo } from './engineRead.js';
+import { engineRead, engineHeld, engineOnce, engineAnew, engineIdleFor, SEARCHES, _setEngineIo } from './engineRead.js';
 
 const URL_A = 'https://engine.test/browse/offers?a=1';
 const HOUR = 3600000;
@@ -85,6 +85,31 @@ const list = (...ids) => ({ offers: ids });
   restart(w);
   await engineRead(URL_A, { valid, onPhone: false });
   assert.equal(w.asked, 2);
+}
+// A search kept for its next time has a place of its own, and a limit of its own.
+{
+  const w = world([list('s')]);
+  const places = new Map();
+  w.parts.shelf = async (name) => {
+    const kept = places.get(name) || new Map();
+    places.set(name, kept);
+    return {
+      match: async (url) => kept.get(url)?.clone(), put: async (url, res) => { kept.set(url, res); },
+      keys: async () => [...kept.keys()], delete: async (url) => kept.delete(url),
+    };
+  };
+  restart(w);
+  for (let n = 0; n < 33; n += 1) { await engineRead(`https://engine.test/offers?q=${n}`, { valid, onPhone: SEARCHES }); await settle(); }
+  await engineRead(URL_A, { valid });
+  await settle();
+  assert.deepEqual([places.get(SEARCHES.name).size, places.size], [30, 2], 'the oldest searches go, no list does');
+  restart(w);
+  w.clock += 20 * HOUR;
+  w.answers = [list('newer')];
+  let fresh = null;
+  const again = await engineRead('https://engine.test/offers?q=32', { valid, onPhone: SEARCHES, heldFor: 24 * HOUR, onFresh: (d) => { fresh = d; } });
+  await settle();
+  assert.deepEqual([again, fresh], [list('s'), list('newer')]);
 }
 // Two askers, one request; then no request while the answer is fresh.
 {

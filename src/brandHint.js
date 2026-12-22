@@ -37,10 +37,11 @@ export function brandSuggestions(text) {
 }
 
 // The link above the results. `slot` is emptied when the search names no brand.
-export async function showBrandHint(slot, text) {
+// `current` says whether that search is still the one on the page.
+export async function showBrandHint(slot, text, current = () => true) {
   slot.replaceChildren();
   const list = brands.length ? brands : await warmBrands();
-  const found = splitBrand(text, list);
+  const found = current() && splitBrand(text, list);
   if (!found) return;
   const link = el('a', 'brand-hint');
   link.href = pageOf(found);

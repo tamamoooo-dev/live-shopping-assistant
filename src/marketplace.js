@@ -1064,11 +1064,13 @@ export function createMarketplace(root, stores, query = '', opts = {}) {
   // ones further up.
   let redrawDue = 0;
   let drawnAt = -Infinity;
-  let drawnCount = 0;
+  let undrawn = false; // offers came since the last drawing
   let heldSince = 0;
   let told = false;
-  const form = document.getElementById('search-form'); // stays fixed above the results
-  const edge = () => form?.getBoundingClientRect().bottom || 0;
+  // What stays fixed above the results: the bar, and on Search its field.
+  const topbar = document.querySelector('.topbar');
+  const form = document.getElementById('search-form');
+  const edge = () => Math.max(...[form, topbar].map((bar) => bar?.getBoundingClientRect().bottom || 0));
   const hasReadOn = () => {
     const first = grid.firstElementChild?.getBoundingClientRect();
     return Boolean(first?.height) && first.top + first.height / 2 < edge();
@@ -1084,7 +1086,7 @@ export function createMarketplace(root, stores, query = '', opts = {}) {
       const { asked } = ranked();
       return shown.every((card, i) => asked[i] && drawnCards.get(asked[i])?.card === card);
     };
-    if (pool.length === drawnCount || !hasReadOn() || sameTop()) {
+    if (!undrawn || !hasReadOn() || sameTop()) {
       render();
       return;
     }
@@ -1106,7 +1108,7 @@ export function createMarketplace(root, stores, query = '', opts = {}) {
     });
   }
   new IntersectionObserver((entries) => {
-    if (entries.at(-1).isIntersecting && pool.length !== drawnCount) renderSoon();
+    if (entries.at(-1).isIntersecting && undrawn) renderSoon();
   }).observe(head);
 
   // The search engine produces the ranked list; the store and the size picked only
@@ -1150,7 +1152,7 @@ export function createMarketplace(root, stores, query = '', opts = {}) {
     clearTimeout(redrawDue);
     redrawDue = 0;
     if (pool.length) drawnAt = performance.now();
-    drawnCount = pool.length;
+    undrawn = false;
     const { asked, related, valueUnit, sizes } = ranked();
     for (const [sid, c] of chips) {
       const has = pool.some((e) => entryStoreId(e) === sid);
@@ -1206,6 +1208,7 @@ export function createMarketplace(root, stores, query = '', opts = {}) {
     addOnline(store, items, hidden = 0, related = []) {
       for (const it of items) pool.push({ kind: 'online', store, it });
       for (const it of related) pool.push({ kind: 'online', store, it, related: true });
+      undrawn ||= Boolean(items.length || related.length);
       const c = chips.get(store.id);
       if (c) {
         c.chip.classList.remove('is-loading');
@@ -1233,20 +1236,27 @@ export function createMarketplace(root, stores, query = '', opts = {}) {
       renderSoon();
     },
     // This week's flyer offers (compare.js flyerListings — already gated);
-    // branch/language duplicates of the same offer collapse to one card.
-    addFlyers(listings) {
+    // branch/language duplicates of the same offer collapse to one card. Called
+    // again, the newer answer takes the place of the one the phone had kept, and
+    // an offer that reads the same in both keeps its card.
+    setFlyers(listings) {
       if (!includeFlyers) return 0;
       const unique = dedupeFlyers(listings);
-      let primaryCount = 0;
-      for (const l of unique) {
-        const entry = { kind: 'flyer', listing: l };
-        const related = matchBadge(entry, query, qFam, freshFam).cls === 'related';
-        entry.related = related;
-        if (!related) primaryCount += 1;
-        pool.push(entry);
-      }
+      const reads = (e) => JSON.stringify(e.listing.offer);
+      const before = new Map(pool.filter((e) => e.kind === 'flyer').map((e) => [reads(e), e]));
+      const online = pool.filter((e) => e.kind !== 'flyer');
+      const flyerOffers = unique.map((listing) => {
+        const entry = { kind: 'flyer', listing };
+        const same = before.size ? before.get(reads(entry)) : null;
+        if (same) return same;
+        entry.related = matchBadge(entry, query, qFam, freshFam).cls === 'related';
+        return entry;
+      });
+      const primaryCount = flyerOffers.filter((e) => !e.related).length;
+      pool.splice(0, pool.length, ...online, ...flyerOffers);
+      undrawn = true;
       flyerChip.classList.remove('is-loading');
-      if (!primaryCount) flyerChip.classList.add('is-empty');
+      flyerChip.classList.toggle('is-empty', !primaryCount);
       setChipState(
         flyers,
         String(primaryCount),

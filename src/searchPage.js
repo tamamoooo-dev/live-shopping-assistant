@@ -19,6 +19,8 @@ import { initKnowledgeSearch } from './knowledgeUI.js';
 import { rememberSearch } from './searchPreferences.js';
 import { warmBrands, brandSuggestions, showBrandHint } from './brandHint.js';
 import { searchOffers, storeLabel } from './brochure.js';
+import { localToday } from './deals.js';
+import { forgetSearches } from './engineRead.js';
 import { flyerListing } from './compare.js';
 import { createMarketplace } from './marketplace.js';
 import { drawSearchHome } from './searchHome.js';
@@ -70,7 +72,39 @@ let go = () => {}; // app.js: opens an address
 let inFlight = null; // token so a newer search cancels an older one's rendering
 let shown = ''; // the search whose results are on the page
 let shownAt = 0;
+let complete = false; // every store of it has answered
 let asked = ''; // the last one made here, where the shopper's own stores count
+
+/* --- the searches before this one ---------------------------------------------------- */
+
+// The last few stay as they were left, with their order, filters and "Show all":
+// Back shows them at once instead of asking every store again.
+const KEPT = 3;
+const left = new Map(); // search -> what was on the page
+
+function setAside() {
+  if (!shown || !complete) return;
+  left.delete(shown);
+  left.set(shown, {
+    at: shownAt, said: status.textContent, hint: [...$('brand-hint').childNodes], page: [...results.childNodes],
+  });
+  if (left.size > KEPT) left.delete(left.keys().next().value);
+}
+
+function bringBack(q) {
+  const was = left.get(q);
+  if (!was || Date.now() - was.at >= FRESH) return false;
+  setAside();
+  left.delete(q);
+  inFlight = null; // whatever still answers belongs to another search
+  [shown, shownAt, complete] = [q, was.at, true];
+  home.hidden = true;
+  results.replaceChildren(...was.page);
+  $('brand-hint').replaceChildren(...was.hint);
+  status.textContent = was.said;
+  setBusy(false);
+  return true;
+}
 
 /* --- the screen for an address ------------------------------------------------------- */
 
@@ -85,8 +119,12 @@ export function openSearch(back) {
     return;
   }
   document.title = t('title.results', { q });
-  // Its results are still on the page.
+  // Its results are still on the page, or were a moment ago.
   if (q === shown && Date.now() - shownAt < FRESH) return;
+  if (back && bringBack(q)) {
+    input.value = q;
+    return;
+  }
   // A link from another screen or another person looks in every store.
   if (q !== asked && !back) selectAllSources();
   input.value = q;
@@ -95,6 +133,7 @@ export function openSearch(back) {
 
 function openHome() {
   if (shown) {
+    setAside();
     inFlight = null;
     shown = '';
     results.replaceChildren();
@@ -110,6 +149,7 @@ function openHome() {
     onClear: () => {
       const before = memory.get('recent');
       memory.set('recent', '[]');
+      forgetSearches();
       return () => memory.set('recent', before);
     },
     live: () => !home.hidden,
@@ -249,14 +289,17 @@ async function runSearch(q) {
   }
   const { stores, brochures } = splitSearchSources(selected);
 
+  if (q !== shown) setAside();
+  left.delete(q);
   const token = {};
   inFlight = token;
   shown = q;
   shownAt = Date.now();
+  complete = false;
   setBusy(true);
   status.textContent = tn('search.searching', selected.length);
   results.replaceChildren();
-  showBrandHint($('brand-hint'), q);
+  showBrandHint($('brand-hint'), q, () => inFlight === token);
   rememberSearch(q);
   saveRecent(q);
 
@@ -276,29 +319,41 @@ async function runSearch(q) {
     includeFlyers: brochures,
   });
 
+  let online = 0;
+  let fromFlyers = 0;
+  let done = false;
+  const tell = () => {
+    const total = online + fromFlyers;
+    status.textContent = tn('search.results', total, {
+      total,
+      sources: tn('search.sourcesInline', selected.length),
+      q,
+    });
+  };
+
   // Physical-store flyer offers (the Brochure Engine's structured offers) join
   // the same grid as soon as the engine answers — including stores that have
   // no live search at all. flyerListing (compare.js) decides what qualifies.
-  const brochureSearch = brochures
-    ? searchOffers(q, OFFERS_FETCH_LIMIT)
+  // A search made in the last day starts from the answer kept on the phone,
+  // without what has ended since; the newer one follows.
+  const takeFlyers = ({ offers }) => {
+    if (inFlight !== token) return;
+    const today = localToday();
+    fromFlyers = market.setFlyers(offers
+      .filter((o) => !(o.validTo && o.validTo < today))
+      .map((o) => flyerListing(o, q, storeLabel))
+      .filter(Boolean));
+    if (done) tell();
+  };
+  const brochureSearch = brochures && searchOffers(q, OFFERS_FETCH_LIMIT, { onFresh: takeFlyers })
     .then((data) => {
-      if (inFlight !== token) return 0;
-      if (!data) {
-        market.flyersUnavailable();
-        return 0;
-      }
-      const listings = (data.offers || [])
-        .map((o) => flyerListing(o, q, storeLabel))
-        .filter(Boolean);
-      return market.addFlyers(listings);
+      if (data) takeFlyers(data);
+      else if (inFlight === token) market.flyersUnavailable();
     })
     .catch(() => {
       if (inFlight === token) market.flyersUnavailable();
-      return 0;
-    })
-    : Promise.resolve(0);
+    });
 
-  let total = 0;
   await Promise.all(
     stores.map(async (s) => {
       try {
@@ -307,7 +362,7 @@ async function runSearch(q) {
         // Smart ranking + irrelevance filtering per store; only genuinely
         // matching results enter the marketplace.
         const { primary, related, hidden } = rankOnlineResults(found, q);
-        total += primary.length;
+        online += primary.length;
         market.addOnline(s, primary, hidden, related);
       } catch (err) {
         if (inFlight !== token) return;
@@ -316,16 +371,13 @@ async function runSearch(q) {
       }
     }),
   );
-  const brochureTotal = await brochureSearch;
+  await brochureSearch;
   if (inFlight !== token) return;
-  total += brochureTotal;
+  done = true;
+  complete = true;
   setBusy(false);
   market.finish();
-  status.textContent = tn('search.results', total, {
-    total,
-    sources: tn('search.sourcesInline', selected.length),
-    q,
-  });
+  tell();
 }
 
 /* --- start ---------------------------------------------------------------------------------- */
@@ -342,7 +394,10 @@ export function initSearchPage(open) {
   });
   // The owner saved, changed or removed their browser's code: the search on
   // screen is run again, so the store it unlocks answers at once.
-  window.addEventListener('lsa:relay-changed', () => { if (shown) runSearch(shown); });
+  window.addEventListener('lsa:relay-changed', () => {
+    left.clear();
+    if (shown) runSearch(shown);
+  });
   // With a keyboard at hand the box is ready to type in.
   return { ready: () => { if (!shown && !byTouch()) input.focus({ preventScroll: true }); } };
 }

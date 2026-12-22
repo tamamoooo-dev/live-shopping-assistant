@@ -17,7 +17,7 @@
 
 import { t } from './i18n.js';
 import { getProfile } from './profile.js';
-import { engineRead, engineHeld, engineOnce, engineAnew } from './engineRead.js';
+import { engineRead, engineHeld, engineOnce, engineAnew, SEARCHES } from './engineRead.js';
 import { noteList } from './knownDeals.js';
 
 const ENGINE_BASE = 'https://brochure-engine.tamamoooo.workers.dev';
@@ -259,11 +259,18 @@ export function loadHotspots(b, { fresh = false } = {}) {
 // flyer" framing and the click-through to the flyer itself. Held per query for
 // the page session, like the two price histories below; a read the engine was
 // too busy for is asked again and never remembered (engineRead.js). Never throws.
-const forQuery = (path, valid) => engineRead(`${ENGINE_BASE}${path}`, { valid, onPhone: false });
-export async function searchOffers(query, limit = 50) {
+// With `onFresh` the answer is also kept on the phone for a day: the same search
+// starts from it, and onFresh hands over the newer one when it differs.
+const forQuery = (path, valid, more) => engineRead(`${ENGINE_BASE}${path}`, { valid, onPhone: false, ...more });
+export async function searchOffers(query, limit = 50, { onFresh = null } = {}) {
   const q = (query || '').trim();
   if (!q) return null;
-  const j = await forQuery(`/offers?q=${encodeURIComponent(q)}&limit=${limit}`, (doc) => Array.isArray(doc?.offers));
+  const j = await forQuery(`/offers?q=${encodeURIComponent(q)}&limit=${limit}`, (doc) => Array.isArray(doc?.offers), onFresh && {
+    onPhone: SEARCHES,
+    heldFor: 24 * 3600000,
+    same: (a, b) => JSON.stringify(a.offers) === JSON.stringify(b.offers),
+    onFresh,
+  });
   return j?.offers.length ? j : null;
 }
 
