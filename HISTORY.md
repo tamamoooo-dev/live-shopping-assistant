@@ -8328,7 +8328,8 @@ was not changed. Each milestone is a tag on `main`:
 | `restore/2026-12-22-5-smooth` | 2fd5ea7 | lighter on slow phones |
 | `restore/2026-12-22-6-card-and-instant-browse` | 3941adb | §78 |
 | `restore/2026-12-22-7-iphone` | 0407702 | §79 |
-| `restore/2026-12-22-8-steady` | b6c0e1f | §79, the last part |
+| `restore/2026-12-22-8-steady` | b6c0e1f | §79, steady |
+| `restore/2026-12-23-9-searches` | d8bd13e | §79, searches |
 
 Measured in headless Edge with the CPU slowed 4x, on a busy PC (noisy): search
 "milk" blocked 7.7-11.8 s in all, now 4.6-4.9 s; longest block of All brands
@@ -8421,6 +8422,23 @@ product card asks the engine one question less.
   shopper away from the cheaper offers arriving above it (scrolled from 620 to 1731
   in one search). Now: in place while the first row is in sight, otherwise nothing
   moves and one message leads there.
+
+**Then: searches (tag 9).**
+- The flyer offers came last, 1-2 s after the stores (one database question of
+  about a second for each search). The answers of the last day's searches are kept
+  on the phone (`lsa-searches-v1`, 30 of them, gone with "Clear"): the same search
+  starts from them after 0.15-0.33 s, without what has ended since, and the newer
+  answer takes their place; an offer that did not change keeps its card.
+- Back to the search before asked every store again. The last three searches now
+  stay as they were left, with order, filters and "Show all": 0.1-0.2 s in
+  Safari's engine, at the same place, nothing asked.
+- Tried and left out: opening the connections to the stores' search and to their
+  picture servers ahead of a search. No gain in turns against the old version
+  (cards 0.60 -> 0.54 s, pictures 0.88 -> 0.88 s): the store search shares the
+  engine's connection, and the pictures' servers answer within 0.1 s.
+- Tried and left out: showing the matching flyer offers of the lists on the phone
+  at once. They hold only the biggest discounts (11 of 120 for "milk"), so the
+  cheapest would nearly always come later and push them away.
 
 Not verified: a real iPhone. The database fix of §78 is still not deployed, so a
 list nobody has opened yet can wait 2-3 s, and longer while D1 refuses.

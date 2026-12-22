@@ -1,6 +1,6 @@
 # Super Search — Project Handoff
 
-2026-12-22 App uplift, frontend only (HISTORY §77 to §79, live `b6c0e1f`). Go
+2026-12-22 App uplift, frontend only (HISTORY §77 to §79, live `d8bd13e`). Go
 back with a `restore/2026-12-22-*` tag. New rules:
 - **The owner uses the app almost only on an iPhone** (owner, 2026-12-22: "the pc
   version is not important"). Speed and looks are judged in Safari's engine at
@@ -990,10 +990,10 @@ hop), `/resolve`, `/registry/maintain`, `GET/POST /registry/review`. CORS open
 | `core.js` | Store-agnostic Core; adaptive strategy memory (localStorage) |
 | `providers/*.js` | Thin per-store strategies calling the connector (`CONNECTOR_BASE`) |
 | `app.js` | The shell since 2026-12-22: router, tabs with memory, badges, start-up |
-| `searchPage.js` `searchHome.js` `sizeChips.js` `bestValue.js` `dealSpot.js` | Search: the page and its addresses, the start page, size buttons, the Best value order, the discounts strip |
+| `searchPage.js` `searchHome.js` `sizeChips.js` `bestValue.js` `dealSpot.js` | Search: the page and its addresses (the last three searches stay as they were left, for Back), the start page, size buttons, the Best value order, the discounts strip |
 | `dealListing.js` `dealList.js` `dealCard.js` `brandsPage.js` `brandFinder.js` `brandTiles.js` | Browse: a list and its filters, its running cards (kept when it is redrawn), a card, the brands page, its find box, the tiles |
 | `productCard.js` `layers.js` `viewer/sheet.js` `viewer/measure.js` | The product card over any page (the viewer's own sheet), layers and Back |
-| `engineRead.js` `knownDeals.js` `readAhead.js` | Reading the engine: kept copies, two questions at a time, retries only while wanted; a list's top from a wider one; reading ahead |
+| `engineRead.js` `knownDeals.js` `readAhead.js` | Reading the engine: kept copies (lists; the flyer offers of the last day's searches apart from them), two questions at a time, retries only while wanted; a list's top from a wider one; reading ahead |
 | `firstScreen.js` (+ a script in `index.html`) | What the app showed first last time is fetched while the app itself still loads |
 | `pictures.js` `still.js` | A store's picture at card size, and asked for two screens before it is scrolled to; waiting for the thumb |
 | `flyerShelf.js` `flyerCards.js` `storePage.js` | Brochures: which flyer leads, small covers (made in a worker, kept, prepared ahead), the cards, a store's page |
