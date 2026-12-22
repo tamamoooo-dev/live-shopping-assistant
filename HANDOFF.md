@@ -1,6 +1,6 @@
 # Super Search — Project Handoff
 
-2026-12-22 App uplift, frontend only (HISTORY §77 and §78, live `3941adb`). Go
+2026-12-22 App uplift, frontend only (HISTORY §77 and §78, live `0000a0e`). Go
 back with a `restore/2026-12-22-*` tag. New rules:
 - **A flyer product opens its product card, never its flyer** (owner,
   2026-12-22): `openProductCard` (`productCard.js`), with "Open the <store>
