@@ -80,7 +80,7 @@ async function adopt(html) {
     if (/\.(js|css)$/.test(new URL(key.url).pathname) && !wanted.has(key.url)) await shelf.delete(key);
   }
   // Logos change together with the list that names them.
-  const logos = (page) => (/identityAssets\.js\?v=([0-9a-f]+)/.exec(page) || [])[1];
+  const logos = (page) => (/<meta name="logos" content="([0-9a-f]+)"/.exec(page) || [])[1];
   if (old && logos(old) !== logos(html)) await caches.delete(PICTURES);
   return true;
 }

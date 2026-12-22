@@ -1,7 +1,9 @@
 // flyerShelf.test.mjs — run: node src/flyerShelf.test.mjs
 import assert from 'node:assert/strict';
 import { _setProfileStorage } from './profile.js';
-import { sortFlyers, storeShelves, noteFlyers, newFlyers, flyerOpened, countPages, flyerPages } from './flyerShelf.js';
+import {
+  sortFlyers, storeShelves, noteFlyers, newFlyers, flyerOpened, countPages, flyerPages, smallPage, prepareFlyers,
+} from './flyerShelf.js';
 
 const box = new Map();
 _setProfileStorage({ getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, String(v)) });
@@ -78,6 +80,43 @@ const ids = (list) => list.map((b) => b.id);
   const now = [y, flyer('one'), flyer('two')];
   await Promise.all([countPages([now[1]], now), countPages([now[2]], now)]);
   assert.deepEqual(Object.keys(flyerPages()).sort(), ['one', 'two', 'y'], 'two stores counted at once both stay');
+}
+
+/* a cover: asked for by name, else from the flyer's own list; kept, and made once */
+{
+  const shelf = new Map();
+  globalThis.caches = {
+    open: async () => ({
+      match: async (key) => shelf.get(key)?.clone(),
+      put: async (key, res) => { shelf.set(key, res); },
+      keys: async () => [...shelf.keys()],
+      delete: async (key) => shelf.delete(key),
+    }),
+  };
+  globalThis.createImageBitmap = async () => ({ width: 100, height: 140, close() {} }); // small already
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    asked.push(url.split('/brochures/')[1]);
+    if (url.endsWith('meta.json')) return Response.json({ pages: [{ index: 0, imageUrl: `brochures/${url.split('/').at(-2)}/page00.jpg` }] });
+    if (url.includes('viva') && url.endsWith('.webp')) return new Response('no', { status: 404 });
+    return new Response(new Blob(['picture']));
+  };
+  const at = (id) => ({ ...flyer(id), storageKey: id });
+  const [one, two] = await Promise.all([smallPage(at('named')), smallPage(at('named'))]);
+  assert.ok(one.startsWith('blob:') && two.startsWith('blob:'));
+  assert.deepEqual(asked, ['named/page00.webp'], 'without the list, and once for both');
+  assert.ok((await smallPage(at('named'))).startsWith('blob:'));
+  assert.equal(asked.length, 1, 'kept from then on');
+  asked.length = 0;
+  assert.ok((await smallPage(at('viva'))).startsWith('blob:'));
+  assert.deepEqual(asked, ['viva/page00.webp', 'viva/meta.json', 'viva/page00.jpg'], 'a page with another name is looked up');
+
+  asked.length = 0;
+  const stores = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+  const byStore = Object.fromEntries(stores.map(({ id }) => [`${id}:central`, [{ ...at(`week-${id}`), store: id }]]));
+  await prepareFlyers(byStore, stores, { covers: 2 });
+  assert.deepEqual(asked.filter((u) => u.endsWith('.webp')), ['week-a/page00.webp', 'week-b/page00.webp'], 'the first covers, no more');
+  assert.equal(Object.keys(flyerPages()).length, 3, 'and all counted');
 }
 
 console.log('flyer shelf tests passed');

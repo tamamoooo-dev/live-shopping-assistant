@@ -8,6 +8,7 @@ import { cardShelf, dealSkeletons } from './dealCard.js';
 import { RAIL, scopeSources, loader } from './dealListing.js';
 import { knownDeals } from './knownDeals.js';
 import { cartQuantities } from './cart.js';
+import { noteFirstPictures } from './firstScreen.js';
 import { place } from './place.js';
 import { departmentRow, myStores } from './browseTools.js';
 import { noteSpot } from './pageMemory.js';
@@ -31,6 +32,7 @@ export function dealSpot(page, { departments = true } = {}) {
   const strip = el('div', 'deal-strip');
   let dept = departments ? page.back?.dept || '' : '';
   let turn = 0;
+  let rest = 0;
   const shelf = cardShelf();
   const more = el('a', 'deal-strip-all');
   more.append(el('span', 'deal-strip-sign', '%'), el('span', null, t('deal.seeAll')));
@@ -42,7 +44,13 @@ export function dealSpot(page, { departments = true } = {}) {
     ].filter(Boolean).join(' · ');
     const held = cartQuantities();
     shelf.anew();
-    place(strip, [...picks.map((deal) => shelf.card(deal, held)), more]);
+    place(strip, [...picks.map((deal, i) => shelf.card(deal, held, i < 3)), more]);
+    if (!dept) noteFirstPictures(picks.slice(0, 3).map(({ lead }) => lead.imageUrl));
+    // The others are one swipe away. No browser looks ahead inside a strip.
+    clearTimeout(rest);
+    rest = setTimeout(() => {
+      for (const img of strip.querySelectorAll('img[loading="lazy"]')) img.loading = 'eager';
+    }, 1200);
   }
   const waiting = () => strip.querySelectorAll('.is-skeleton');
 

@@ -16,8 +16,9 @@ async function show(cover) {
   const what = waiting.get(cover);
   if (!what) return;
   waiting.delete(cover);
+  cover.classList.add('is-loading'); // only these move: a hundred waiting covers would keep the phone busy
   const src = await smallPage(what.flyer, what.page);
-  cover.classList.remove('is-waiting');
+  cover.classList.remove('is-waiting', 'is-loading');
   if (!src) return;
   const img = new Image();
   img.alt = '';
@@ -148,7 +149,7 @@ export function flyerPeek(flyer, count = 3) {
 export function flyerSkeletons(count) {
   return Array.from({ length: count }, () => {
     const card = el('div', 'flyer');
-    card.append(el('div', 'flyer-cover is-waiting'), el('div', 'sk sk-line'));
+    card.append(el('div', 'flyer-cover is-waiting is-loading'), el('div', 'sk sk-line'));
     return card;
   });
 }

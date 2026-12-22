@@ -1,13 +1,17 @@
 // readAhead.js — Browse is read before it is opened, so that it opens at once: the
 // summary and the biggest discounts soon after the app starts, then, for a shopper
-// who uses Browse, their starred brands and every department.
+// who uses Browse, their starred brands and every department. And the covers of
+// this week's flyers.
 //
 // The engine's database may only do so much in ten seconds, and two or three of
 // those lists use that up (engineRead.js). So: one at a time, only while the app
 // has asked for nothing else for a while, never two in the same ten seconds, and
 // once a day at most.
 
-import { loadBrowseSummary, browseOffers, browseOffersHeld, browseOffersOnce } from './brochure.js';
+import {
+  ENGINE_STORES, loadBrochures, loadBrowseSummary, browseOffers, browseOffersHeld, browseOffersOnce,
+} from './brochure.js';
+import { prepareFlyers } from './flyerShelf.js';
 import { engineIdleFor } from './engineRead.js';
 import { PAGE } from './deals.js';
 import { scopeSources } from './dealListing.js';
@@ -41,6 +45,13 @@ export function browseOpened() {
   readRest();
 }
 
+// The page of flyers opens with its covers. They are files, not questions: the
+// database has no part in this.
+export async function readFlyersAhead() {
+  await wait(3000);
+  if (welcome()) prepareFlyers(await loadBrochures(), ENGINE_STORES, { mine: myStores() });
+}
+
 let started = false;
 async function readRest() {
   const stores = myStores();
@@ -51,7 +62,11 @@ async function readRest() {
   const lists = [...myBrands().slice(0, 4).map((brand) => ({ brand })), ...DEPARTMENTS.map(({ id }) => ({ dept: id }))]
     .map((scope) => firstPage(scopeSources({ ...scope, stores })[0]));
   const missing = [];
-  for (const list of lists) if (!await browseOffersHeld(list)) missing.push(list);
+  await wait(3000); // the page that was just opened reads its own first
+  for (const list of lists) {
+    if (!await browseOffersHeld(list)) missing.push(list);
+    await wait(150); // a phone does one thing at a time, and the shopper's comes first
+  }
   let misses = 0;
   for (const list of missing) {
     while (document.hidden || engineIdleFor() < CALM) await wait(1000);

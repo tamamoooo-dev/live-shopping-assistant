@@ -41,11 +41,11 @@ function tiles(brands, badge) {
 // One strip: the starred brands, then (on the brands page) the ones opened
 // lately. Brands with nothing on offer this week are left out until they have
 // something again.
-function ownBrands(brands, { lately = false } = {}) {
+function ownBrands(brands, lately = []) {
   const box = el('div', 'brand-own');
   const bySlug = new Map(brands.map((brand) => [brand.slug, brand]));
   const starred = myBrands().filter((slug) => bySlug.has(slug));
-  const recent = lately ? brandsLately().filter((slug) => bySlug.has(slug) && !starred.includes(slug)) : [];
+  const recent = lately.filter((slug) => bySlug.has(slug) && !starred.includes(slug));
   if (!starred.length && !recent.length) return box;
   const row = el('div', 'brand-strip');
   row.append(...starred.map((slug) => brandPill(bySlug.get(slug), 'mine')), ...recent.map((slug) => brandPill(bySlug.get(slug))));
@@ -138,8 +138,9 @@ function letterBar(letters, goTo) {
 // heading and exactly the room its tiles will need (every row is equally tall,
 // styles.css), so the list has its full length from the first moment: Back and
 // the letter bar land where they should. The tiles come when the letter is near.
-//   -> { column, parts, drawAll(), drawNear(), start() }
-// start() once it is in the page, drawNear() before each frame of a scroll.
+//   -> { column, parts, drawAll(), measure(), drawNear(spots), start(onSize) }
+// start() once it is in the page, drawNear() before each frame of a scroll, with
+// where the letters are if that was measured already.
 const NEAR = 900;
 
 function letterColumn(groups) {
@@ -178,31 +179,31 @@ function letterColumn(groups) {
   };
   // What is on the screen at once; its neighbours after that, one at a time, so
   // a fast scroll never waits for letters it only passes.
+  // Nothing is drawn while another tab is open: every letter would look near.
   let soon = 0;
-  const drawNear = () => {
-    const far = (i) => {
-      const { top, bottom } = parts[i].getBoundingClientRect();
-      return Math.max(top - window.innerHeight, -bottom);
-    };
+  const measure = () => parts.map((part) => part.getBoundingClientRect());
+  const drawNear = (spots = null) => {
+    clearTimeout(soon);
+    if (!waiting.size || !column.clientWidth) return;
+    const at = spots || measure();
+    const far = (i) => Math.max(at[i].top - window.innerHeight, -at[i].bottom);
     const near = [...waiting].map((i) => [i, far(i)]).filter(([, away]) => away < NEAR).sort((a, b) => a[1] - b[1]);
     for (const [i, away] of near) if (away < 0) drawOne(i);
     const next = near.find(([i]) => waiting.has(i));
-    clearTimeout(soon);
     if (next) soon = setTimeout(() => {
-      if (!column.isConnected) return;
+      if (!column.clientWidth) return;
       drawOne(next[0]);
       drawNear();
     }, 60);
   };
-  const start = () => {
+  const start = (onSize) => {
     makeRoom();
-    drawNear();
-    new ResizeObserver(() => {
+    new ResizeObserver(() => { // also once at the start, and when the page is shown again
       makeRoom();
-      if (column.isConnected) drawNear();
+      if (column.isConnected) onSize();
     }).observe(column);
   };
-  return { column, parts, drawAll, drawNear, start };
+  return { column, parts, drawAll, measure, drawNear, start };
 }
 
 /* --- the page ---------------------------------------------------------------------------- */
@@ -267,7 +268,7 @@ export async function renderBrandsIndex(host, page, route, follow) {
 
   function drawLetters(brands) {
     const groups = byLetter(brands, getLang());
-    const { column, parts, drawAll, drawNear, start } = letterColumn(groups);
+    const { column, parts, drawAll, measure, drawNear, start } = letterColumn(groups);
     if (brands.length < BAR_FROM) {
       drawAll();
       list.className = 'brand-list';
@@ -282,18 +283,27 @@ export async function renderBrandsIndex(host, page, route, follow) {
     });
     list.className = 'brand-list has-bar';
     list.replaceChildren(column, bar);
-    start();
     let queued = false;
+    let room = 0;
     const mark = () => {
       queued = false;
+      if (!column.clientWidth) return; // another tab is open
       if (bar.classList.contains('is-held')) return; // it shows the letter under the finger
-      // Whole from the first moment: shorter while the list starts low on the
-      // screen, full once it has been scrolled up.
+      // All of it is measured before any of it is changed: asked in between, a
+      // phone lays the whole list out again for every answer.
       const tabs = document.querySelector('.tabbar')?.offsetHeight || 0;
-      bar.style.setProperty('--az-room', `${Math.round(window.innerHeight - tabs - bar.getBoundingClientRect().top - 8)}px`);
+      const roomNow = Math.round(window.innerHeight - tabs - bar.getBoundingClientRect().top - 8);
       const line = clear() + 24;
-      bar.show(Math.max(0, parts.findLastIndex((part) => part.getBoundingClientRect().top <= line)));
-      drawNear();
+      const spots = measure();
+      // The bar is whole from the first moment: shorter while the list starts low
+      // on the screen, full once it has been scrolled up, and away while there is
+      // no room to read it.
+      if (roomNow !== room) {
+        bar.style.setProperty('--az-room', `${room = roomNow}px`);
+        bar.classList.toggle('is-tight', room < groups.length * 8);
+      }
+      bar.show(Math.max(0, spots.findLastIndex(({ top }) => top <= line)));
+      drawNear(spots);
     };
     const onScroll = () => {
       if (!bar.isConnected) return window.removeEventListener('scroll', onScroll);
@@ -302,6 +312,7 @@ export async function renderBrandsIndex(host, page, route, follow) {
       requestAnimationFrame(mark);
     };
     window.addEventListener('scroll', onScroll, { passive: true });
+    start(mark);
     mark();
   }
 
@@ -312,7 +323,11 @@ export async function renderBrandsIndex(host, page, route, follow) {
       return;
     }
     count.textContent = all.length.toLocaleString('en-US');
-    own.replaceChildren(ownBrands(all, { lately: true }));
+    // Back finds the row as it was left: a brand opened since then would push the
+    // list down under the shopper's thumb. It is there the next time.
+    const lately = page.back?.lately || brandsLately();
+    noteSpot({ lately });
+    own.replaceChildren(ownBrands(all, lately));
     draw();
   };
   const summary = await loadBrowseSummary();

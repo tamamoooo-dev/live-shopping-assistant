@@ -89,7 +89,7 @@ export function choiceRow({ label, items, active, onPick, cls = '' }) {
     row.appendChild(btn);
   }
   paint(active);
-  requestAnimationFrame(() => reveal(active, false));
+  if (active !== items[0]?.id) requestAnimationFrame(() => reveal(active, false)); // the first one is in sight
   row.pick = (id) => { paint(id); reveal(id, true); };
   return row;
 }

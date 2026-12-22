@@ -21,6 +21,7 @@ import { dealStores } from './deals.js';
 import { addToCart, setQty, cartItems, cartQuantities, CART_EVENT } from './cart.js';
 import { openFlyerWatch } from './priceAlerts.js';
 import { toast } from './toast.js';
+import { loadAhead } from './pictures.js';
 import { ICONS } from './uiIcons.js';
 import { t, getLang } from './i18n.js';
 
@@ -45,11 +46,13 @@ export function offerName(offer) {
 
 /* --- the parts ------------------------------------------------------------- */
 
-function picture(offer, name) {
+// `soon`: on the screen at once, so it is not even waited to see where it lands.
+function picture(offer, name, soon) {
   const box = el('div', 'deal-pic');
   if (offer.imageUrl) {
     const img = new Image();
-    img.loading = 'lazy';
+    if (soon) img.fetchPriority = 'high';
+    else loadAhead(img);
     img.decoding = 'async';
     img.alt = name;
     img.addEventListener('load', () => img.classList.add('is-in'), { once: true });
@@ -199,7 +202,7 @@ function addButton(deal, name, held) {
 
 /* --- the card --------------------------------------------------------------- */
 
-export function dealCard(deal, held = cartQuantities()) {
+export function dealCard(deal, held = cartQuantities(), soon = false) {
   const offer = deal.lead;
   const name = offerName(offer);
   // A div with button semantics, not a <button>: it holds buttons of its own.
@@ -207,7 +210,7 @@ export function dealCard(deal, held = cartQuantities()) {
   card.setAttribute('role', 'button');
   card.tabIndex = 0;
   card.title = t('market.flyerCardTitle', { name });
-  card.appendChild(picture(offer, name));
+  card.appendChild(picture(offer, name, soon));
 
   const bell = el('button', 'deal-bell');
   bell.type = 'button';
@@ -264,9 +267,9 @@ export function cardShelf() {
   return {
     // The list is about to be drawn again.
     anew() { before = now; now = new Map(); },
-    card(deal, held) {
+    card(deal, held, soon) {
       const key = JSON.stringify([deal.id, deal.offers]);
-      const card = before.get(key) || dealCard(deal, held);
+      const card = before.get(key) || dealCard(deal, held, soon);
       before.delete(key);
       now.set(key, card);
       return card;

@@ -23,6 +23,7 @@ import { storeIcon } from './storeIdentity.js';
 import { storeHref } from './flyerCards.js';
 import { toast } from './toast.js';
 import { ICONS } from './uiIcons.js';
+import { smallPicture } from './pictures.js';
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) =>
@@ -336,12 +337,13 @@ function itemRow(it, readOnly = false) {
         <span>${qty}</span>
         <button type="button" class="cart-plus" aria-label="${esc(t('cart.increase'))}">+</button>
       </div>`;
+  const picture = smallPicture(it.image);
   return `
     <article class="cart-item${it.purchased ? ' is-purchased' : ''}${hasEnded(it) ? ' is-ended' : ''}" data-id="${esc(it.id)}">
       ${check}
       <div class="cart-thumb">${
         it.image
-          ? `<img src="${esc(it.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
+          ? `<img src="${esc(picture)}"${picture === it.image ? '' : ` data-whole="${esc(it.image)}"`} alt="" loading="lazy" referrerpolicy="no-referrer">`
           : `<span aria-hidden="true">${iconHtml(iconOf(it))}</span>`
       }</div>
       <div class="cart-info">

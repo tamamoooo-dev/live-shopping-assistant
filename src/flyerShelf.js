@@ -125,7 +125,51 @@ const COVERS = 'lsa-covers-v1'; // Cache API bucket
 const COVERS_MAX = 240;
 const COVER_WIDTH = 420; // a 140-point card on a phone with three dots to the point
 
+// Runs in the worker, on its own: nothing else of this file is there.
+async function shrinkThere({ data: { id, blob, width } }) {
+  let small = null;
+  try {
+    const picture = await createImageBitmap(blob);
+    if (picture.width > width) {
+      const canvas = new OffscreenCanvas(width, Math.round((picture.height * width) / picture.width));
+      const pen = canvas.getContext('2d');
+      pen.imageSmoothingQuality = 'high';
+      pen.drawImage(picture, 0, 0, canvas.width, canvas.height);
+      small = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.82 });
+    }
+    picture.close();
+    if (!small || small.size >= blob.size) small = blob;
+  } catch { /* the page does it */ }
+  postMessage({ id, small });
+}
+
+// Shrinking a cover takes a phone long enough to be felt, and a page of flyers
+// has dozens: it is done beside the page, which stays free for the shopper.
+const answers = new Map(); // id -> resolve
+let worker; // null where there is none
+let asked = 0;
+function shrinkBeside(blob) {
+  if (worker === undefined) {
+    worker = null;
+    try {
+      if (typeof OffscreenCanvas !== 'undefined') worker = new Worker(URL.createObjectURL(new Blob([`onmessage = ${shrinkThere}`], { type: 'text/javascript' })));
+    } catch { /* no workers here */ }
+    if (worker) {
+      worker.onmessage = ({ data: { id, small } }) => { answers.get(id)?.(small); answers.delete(id); };
+      worker.onerror = () => { worker = null; for (const answer of answers.values()) answer(null); answers.clear(); };
+    }
+  }
+  if (!worker) return null;
+  return new Promise((done) => {
+    asked += 1;
+    answers.set(asked, done);
+    worker.postMessage({ id: asked, blob, width: COVER_WIDTH });
+  });
+}
+
 async function shrink(blob) {
+  const beside = await shrinkBeside(blob);
+  if (beside) return beside;
   const picture = await createImageBitmap(blob);
   try {
     if (picture.width <= COVER_WIDTH) return blob;
@@ -143,17 +187,31 @@ async function shrink(blob) {
   }
 }
 
+// One after the other: begun together, they would all be ready only at the very end.
+let shrinking = Promise.resolve();
+function inTurn(job) {
+  const mine = shrinking.then(job);
+  shrinking = mine.catch(() => {});
+  return mine;
+}
+
 const pageAt = async (b, n) => (await loadBrochurePages(b))?.pages[n] || '';
+// The first page goes by this name in 94 of 95 flyers (2026-12-22). Asked for by
+// name it need not wait for the flyer's own list; the others are looked up there.
+const FIRST_PAGE = 'page00.webp';
 async function fetchPage(b, n) {
-  const page = await pageAt(b, n);
-  const res = page ? await fetch(page) : null;
-  return res?.ok ? shrink(await res.blob()) : null;
+  let res = n ? null : await fetch(assetUrl(`brochures/${b.storageKey}/${FIRST_PAGE}`)).catch(() => null);
+  if (!res?.ok) {
+    const page = await pageAt(b, n);
+    res = page ? await fetch(page) : null;
+  }
+  return res?.ok ? res.blob() : null;
 }
 
 let busy = 0;
 const line = [];
 async function inLine(job) {
-  if (busy >= 4) await new Promise((go) => { line.push(go); });
+  if (busy >= 6) await new Promise((go) => { line.push(go); }); // as many as a phone shows at once
   else busy += 1;
   try {
     return await job();
@@ -164,28 +222,60 @@ async function inLine(job) {
   }
 }
 
-// A flyer's page (its cover: 0), small, as an address an <img> can show, or ''
-// when there is none.
-export async function smallPage(b, n = 0) {
-  if (!b.storageKey) return '';
-  const key = assetUrl(`brochures/${b.storageKey}/${n ? `small-${n}` : 'cover'}`);
+// The small copy of a flyer's page (its cover: 0): the one kept, or a new one, which
+// is kept from then on. Asked for twice at once it is made once. -> null when
+// there is no such page
+async function keepCover(shelf, key, small) {
+  try {
+    await shelf.put(key, new Response(small));
+    const keys = await shelf.keys();
+    for (const old of keys.slice(0, Math.max(0, keys.length - COVERS_MAX))) await shelf.delete(old);
+  } catch {
+    /* no room: made again next time */
+  }
+}
+const making = new Map();
+const smallKey = (b, n) => assetUrl(`brochures/${b.storageKey}/${n ? `small-${n}` : 'cover'}`);
+async function smallCopy(b, n) {
+  const key = smallKey(b, n);
   let shelf = null;
   try {
     shelf = await caches.open(COVERS);
     const held = await shelf.match(key);
-    if (held) return URL.createObjectURL(await held.blob());
+    if (held) return held.blob();
   } catch {
     /* no shelf here: fetched every time */
   }
+  if (!making.has(key)) {
+    making.set(key, (async () => {
+      const page = await inLine(() => fetchPage(b, n));
+      const small = page && await inTurn(() => shrink(page));
+      if (small && shelf) keepCover(shelf, key, small); // shown meanwhile
+      return small;
+    })().finally(() => making.delete(key)));
+  }
+  return making.get(key);
+}
+
+// The same as an address an <img> can show, or '' when there is none.
+export async function smallPage(b, n = 0) {
+  if (!b.storageKey) return '';
   try {
-    const small = await inLine(() => fetchPage(b, n));
-    if (!small) return '';
-    shelf?.put(key, new Response(small)).then(async () => {
-      const keys = await shelf.keys();
-      for (const old of keys.slice(0, Math.max(0, keys.length - COVERS_MAX))) await shelf.delete(old);
-    }).catch(() => {});
-    return URL.createObjectURL(small);
+    const small = await smallCopy(b, n);
+    return small ? URL.createObjectURL(small) : '';
   } catch {
     return pageAt(b, n); // not shrunk: shown as it is
+  }
+}
+
+// Before the page of flyers is opened: those new since the last visit are counted,
+// and the covers it starts with are made, one after the other. It then opens
+// complete instead of with a screen of empty boxes.
+export async function prepareFlyers(byStore, stores, { mine = [], covers = 9 } = {}) {
+  const shelvesNow = () => storeShelves(byStore, stores, { pages: flyerPages(), mine }).shelves;
+  await countPages(shelvesNow().flatMap((s) => s.flyers), Object.values(byStore).flat());
+  if (typeof caches === 'undefined') return; // nowhere to keep a cover
+  for (const { flyers: [main] } of shelvesNow().slice(0, covers)) {
+    if (main.storageKey) await smallCopy(main, 0).catch(() => null);
   }
 }

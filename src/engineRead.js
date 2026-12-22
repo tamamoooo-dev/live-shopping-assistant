@@ -17,6 +17,8 @@
 //
 // Only public market data comes through here: never a profile's own data.
 
+import { takeEarly } from './firstScreen.js';
+
 const HOUR = 3600000;
 const SHELF = 'lsa-market-v1'; // Cache API bucket
 const SHELF_MAX = 60;
@@ -68,6 +70,8 @@ async function inTurn(job) {
 
 async function held(url) {
   try {
+    const early = await takeEarly(url);
+    if (early) return early;
     const shelf = await io.shelf();
     const kept = shelf && (await shelf.match(url));
     if (!kept) return null;
@@ -179,9 +183,12 @@ export async function engineRead(url, {
 }
 
 // What is held, without asking for anything. -> null when nothing that young is
+// It is at hand from here on: the phone's shelf takes Safari a while to open.
 export async function engineHeld(url, youngerThan = 24 * HOUR) {
   const copy = memory.get(url) || await held(url);
-  return copy && io.now() - copy.at < youngerThan ? copy.data : null;
+  if (!copy || io.now() - copy.at >= youngerThan) return null;
+  if (!memory.has(url)) remember(url, copy);
+  return copy.data;
 }
 
 // Asked once, for nobody yet; whoever opens it meanwhile makes it insist.

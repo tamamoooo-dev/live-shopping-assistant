@@ -36,6 +36,7 @@ import { discountDot, discountNumber } from './discountStatus.js';
 import { BRAND_ASSETS } from './identityAssets.js';
 import { sizeChoices, isOfSize, sizeText } from './sizeChips.js';
 import { place } from './place.js';
+import { loadAhead, setPicture } from './pictures.js';
 
 // Render both source languages with the same emphasis, regardless of query.
 export function productNameLines(offer, fallback = '') {
@@ -370,9 +371,10 @@ export function cardImage(src, alt) {
   const imgWrap = el('div', 'card-img');
   if (src) {
     const img = new Image();
-    img.loading = 'lazy';
+    loadAhead(img);
+    img.decoding = 'async';
     img.alt = alt || '';
-    img.src = src;
+    setPicture(img, src);
     img.addEventListener('error', () => imgWrap.classList.add('no-img'));
     imgWrap.appendChild(img);
   } else {

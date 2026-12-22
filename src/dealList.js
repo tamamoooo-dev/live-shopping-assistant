@@ -44,10 +44,10 @@ export function createDealList(host, { view = 'grid', auto = true, empty = null,
   const cards = new Map(); // deal -> its card
   const shelf = cardShelf();
 
-  function draw(deals) {
+  function draw(deals, soon = 0) {
     const held = cartQuantities();
-    return deals.map((deal) => {
-      const card = shelf.card(deal, held);
+    return deals.map((deal, i) => {
+      const card = shelf.card(deal, held, i < soon);
       cards.set(deal, card);
       return card;
     });
@@ -57,7 +57,7 @@ export function createDealList(host, { view = 'grid', auto = true, empty = null,
   function drawFirst(deals) {
     shelf.anew();
     cards.clear();
-    place(grid, draw(deals));
+    place(grid, draw(deals, window.scrollY < 200 ? 6 : 0));
   }
 
   const watcher = auto && 'IntersectionObserver' in window

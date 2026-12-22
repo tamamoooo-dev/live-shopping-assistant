@@ -23,7 +23,7 @@ import { initProfile } from './profile.js';
 import { arrive, settleAt, spotKey, samePlace } from './pageMemory.js';
 import { initToTop } from './toTop.js';
 import { startAppShell } from './appShell.js';
-import { readBrowseAhead } from './readAhead.js';
+import { readBrowseAhead, readFlyersAhead } from './readAhead.js';
 
 /* --- the router ---------------------------------------------------------------------- */
 
@@ -129,13 +129,23 @@ const search = initSearchPage(go);
 initToTop();
 route();
 if (pageOf(location.hash) === 'search') search.ready();
-// What nobody waits for comes after the page's own lists: the engine answers
-// only a few questions at a time.
-setTimeout(() => {
-  loadBrochures(); // a product's card finds its flyer in this list
-  readBrowseAhead(); // so that Browse opens at once
-  refreshAlertsBadge(); // unseen price alerts -> badge on the Alerts tab
-  refreshMinimartsBadge(); // new mini mart offers -> badge on the Brochures tab
-}, 1500);
+// What nobody waits for comes after the page's own lists and pictures, one thing
+// after the other: the engine answers only a few questions at a time, and so
+// does a phone.
+const later = [
+  loadBrochures, // a product's card finds its flyer in this list
+  refreshAlertsBadge, // unseen price alerts -> badge on the Alerts tab
+  refreshMinimartsBadge, // new mini mart offers -> badge on the Brochures tab
+  readBrowseAhead, // so that Browse opens at once
+  readFlyersAhead, // and the page of flyers with its covers
+];
+const runLater = () => {
+  const job = later.shift();
+  if (later.length) setTimeout(runLater, 400);
+  job();
+};
+setTimeout(runLater, 2000);
+// An iPhone shows that a button is pressed only on a page that listens for it.
+document.addEventListener('touchstart', () => {}, { passive: true });
 startAppShell(); // the app kept on this device, and moving to a newer one
 window.lsaStarted = true; // the check in index.html: this copy of the app works

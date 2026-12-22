@@ -29,6 +29,7 @@ import { BROWSER_CHECK_STORES, BROWSER_FRESH_MS, ENGINE_BLIND_STORES, checkWatch
 import { flyerLinkOffer, openFlyerLink } from './flyerLink.js';
 import { QUICK_ITEMS } from './quickAddCatalog.js';
 import { iconNode } from './quickIcons.js';
+import { setPicture } from './pictures.js';
 import { knowledgeText } from './brochureKnowledge.js';
 
 const isAr = () => getLang() === 'ar';
@@ -441,7 +442,7 @@ function thumb(sources, { icon = null, load = null } = {}) {
     img.loading = 'lazy';
     img.decoding = 'async';
     img.addEventListener('error', () => { img.remove(); next(); }, { once: true });
-    img.src = list[i++];
+    setPicture(img, list[i++]);
     box.textContent = '';
     box.appendChild(img);
   };

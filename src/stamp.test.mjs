@@ -1,14 +1,15 @@
 // stamp.test.mjs — run: node src/stamp.test.mjs
-// The app has no build step to catch a wrong import or a stale version, and
-// either one stops the whole page. This does.
+// A wrong import or a stale version stops the whole page. This catches both,
+// and a dist/ that was not packed from the sources as they are.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { listModules, importsOf, exportsOf, startupModules, isStamped, versionBlock } from '../scripts/stamp.mjs';
+import { listModules, importsOf, exportsOf, isPacked, isStamped, versionBlock } from '../scripts/stamp.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
+assert.ok(isPacked(root), 'a source changed since dist/ was packed: run node scripts/stamp.mjs');
 assert.ok(isStamped(root), 'a file changed: run node scripts/stamp.mjs');
 
 const problems = [];
@@ -26,10 +27,10 @@ for (const file of listModules(root)) {
 }
 assert.deepEqual(problems, []);
 
-const start = startupModules(root);
-assert.equal(start[0], 'src/app.js');
-assert.ok(start.length > 30 && new Set(start).size === start.length);
 const block = versionBlock(root);
-assert.ok(block.indexOf('importmap') < block.indexOf('modulepreload'), 'browsers ignore a map that comes after a module');
+assert.ok(block.indexOf('importmap') < block.indexOf('type="module"'), 'browsers ignore a map that comes after a module');
+// sw.js keeps the files it finds in the page this way, and nothing else.
+const files = [...block.matchAll(/"(\.\/[^"?]+\.(?:js|css)\?v=[0-9a-f]{10})"/g)].map((m) => m[1].split('?')[0]).sort();
+assert.deepEqual(files, ['./dist/app.js', './dist/knowledgeWorker.js', './styles.css']);
 
 console.log(`stamp tests passed (${listModules(root).length} modules)`);

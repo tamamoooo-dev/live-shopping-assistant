@@ -823,7 +823,7 @@ export function createSheet(host, ctx) {
   async function loadRelated(offer) {
     const seed = historyQuery(offer);
     if (!seed || !sheet) return;
-    const data = await searchOffers(seed, 12);
+    const data = await searchOffers(seed, 50); // the comparison's own question: asked once for both
     if (!shows(offer)) return;
     const box = sheet.querySelector('.ps-related');
     const strip = sheet.querySelector('.ps-rel-strip');
