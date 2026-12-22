@@ -1,5 +1,18 @@
 # Super Search — Project Handoff
 
+2026-12-22 App uplift, frontend only (HISTORY §77, live `2fd5ea7`). Go back with
+a `restore/2026-12-22-*` tag. New rules:
+- **`node scripts/stamp.mjs` before every commit**: it writes the versions in
+  `index.html`; sources import plain paths, never `?v=`. `stamp.test.mjs` fails
+  on a stale one.
+- **The app is kept on the device** (`sw.js` + `src/appShell.js`); off switch:
+  `<meta name="app-cache" content="off">`. On localhost only with `?kept`.
+- **All brands draws a letter when it is near** and counts on equally tall rows:
+  keep `.brand-letter .browse-brand-name` at two lines.
+- **Text on a filled colour uses `var(--on-color)`**; amounts inside a sentence
+  are isolated for Arabic (`cartPage.js` `sar()`).
+
+
 2026-12-08 Price Alert v5 (HISTORY §75) replaced Value Watch v4 on the
 Alerts tab, rebuilt from scratch after an audit of v4's gaps:
 - **What v4 got wrong:** deals lost in the "Not decided" pile; no way to tell
@@ -948,7 +961,11 @@ hop), `/resolve`, `/registry/maintain`, `GET/POST /registry/review`. CORS open
 |---|---|
 | `core.js` | Store-agnostic Core; adaptive strategy memory (localStorage) |
 | `providers/*.js` | Thin per-store strategies calling the connector (`CONNECTOR_BASE`) |
-| `app.js` | Hash router (`#/search` `#/brochures` `#/alerts` `#/cart`), search orchestration, honest filtering (irrelevant dropped + counted), persisted prefs (`lsa.app.rank`, store scope, recents), `OFFERS_FETCH_LIMIT=120`, cart nav badge |
+| `app.js` | The shell since 2026-12-22: router, tabs with memory, badges, start-up |
+| `searchPage.js` `searchHome.js` `sizeChips.js` `bestValue.js` `dealSpot.js` | Search: the page and its addresses, the start page, size buttons, the Best value order, the discounts strip |
+| `dealListing.js` `dealCard.js` `brandsPage.js` `brandFinder.js` `brandTiles.js` | Browse: Biggest discounts, its cards, the brands page, its find box, the tiles |
+| `flyerShelf.js` `flyerCards.js` `storePage.js` | Brochures: which flyer leads, the cards, a store's page |
+| `appShell.js` (+ `/sw.js`) `pageMemory.js` `place.js` `toTop.js` | Kept app, return to the same place, redraw only what changed, to the top |
 | `match.js` | **Matching mirror** (rule 2): normalize, synonyms, families (3 tiers: derived > base > produce — fresh-produce nouns are flavour/ingredient modifiers, so "حليب فراولة"/"Strawberry Milk" stay milk), types, `parseSize` (w/ `src` count-trust marker), **`querySize`/`queryTokens`** (size-aware queries, rule 9), relevance, `sameProduct` equivalence, `matchStage`/`queryTokenPresence` (Search-Roadmap stages + SIZE CAP, rule 9 — directional flavour markers: Arabic بنكهة/بطعم/برائحة precede the flavour word, English flavoured/scented follow it), **`JOURNEY_POLICY` + `resolveJourneyPool`** (rule 10 — the shared gate ladder every comparison-shaped feature runs) |
 | `compare.js` | Comparison engine: bilingual flyer listings, **the SHARED gate ladder at the 'summary' tier** (rules 9+10 — stage band → family → type → fresh, excluded counts surfaced), coverage admission, **product-identity lock** (Summary-only policy: anchor = highest-relevance listing; others must cover ⊇ its matched query tokens), best-value w/ median outlier guard, per-variant history verdict |
 | `summary.js` | Renders the comparison model for SHOPPERS (HISTORY §35): image + dense headline line (price · unit · store · size), Add-to-cart + Watch actions in the header, history verdict w/ dated Other Sizes, ONE muted footer meta line (coverage · range · excluded count w/ tooltip breakdown) |

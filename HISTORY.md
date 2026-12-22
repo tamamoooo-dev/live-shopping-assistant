@@ -8311,3 +8311,24 @@ deployed yet), app `059485e` (pa10, live):
   redraw when its price has arrived (`sheet.refresh`). Engine 8fc4e152 serves
   the doc for 1 min / 10 min / 1 h to match. brochure.js, sheet.js,
   viewer/index.js v=20261216.settle1; `hotspotsRefresh.test.mjs`.
+
+## 77. The app uplift: discounts, brands, speed, Search, cart (2026-12-22)
+
+Asked for: a better app with every feature kept, "biggest discounts" and
+finding brands first, a restore point per milestone. Frontend only; the engine
+was not changed. Each milestone is a tag on `main`:
+
+| Tag | Commit | What |
+|---|---|---|
+| `restore/2026-12-22-0-start` | ebe8521 | before any of it |
+| `restore/2026-12-22-1-biggest-discounts` | 596f2ac | Biggest discounts rebuilt |
+| `restore/2026-12-22-2-brands` | 690462f | find box, A-Z bar, starred brands |
+| `restore/2026-12-22-3-speed` | e52dae8 | kept app (`sw.js`), Brochures page |
+| `restore/2026-12-22-4-search-cart` | efc5a8e | Search start page, sizes, Best value, cart, logos |
+| `restore/2026-12-22-5-smooth` | 2fd5ea7 | lighter on slow phones |
+
+Measured in headless Edge with the CPU slowed 4x, on a busy PC (noisy): search
+"milk" blocked 7.7-11.8 s in all, now 4.6-4.9 s; longest block of All brands
+4.2-5.7 s, now about 0.6-1 s. Matcher 1.9-2.1 s, now 0.22 s on 200 offers x 10
+queries with identical answers. First paint on a return visit 0.27 s.
+Not verified: a real iPhone, a real push notification through the new `sw.js`.
