@@ -1,11 +1,16 @@
-// brandsPage.js — brands: the block on the Browse home and the page that lists
-// every brand with live offers.
+// brandsPage.js — the brands block on the Browse home, and the page that lists
+// every brand with live offers: a find box, the shopper's own brands, three
+// orders, a department filter, and a letter bar to jump along the alphabet.
 
-import { BRAND_ASSETS } from './identityAssets.js';
 import { loadBrowseSummary } from './brochure.js';
 import { el } from './marketplace.js';
-import { nodeName, backButton } from './browseTools.js';
-import { t, getLang } from './i18n.js';
+import { brandPill } from './brandTiles.js';
+import { byLetter } from './brandFinder.js';
+import { createFinder } from './finder.js';
+import { myBrands, brandsLately } from './myBrands.js';
+import { DEPT_BY_ID, nodeName, backButton, departmentRow, sortBar } from './browseTools.js';
+import { noteSpot } from './pageMemory.js';
+import { t, tn, getLang } from './i18n.js';
 
 const HOME_BRANDS = 10; // two clean rows of the 5-across icon grid on a phone
 const BRAND_BATCH = 60; // brands added per "More brands" tap on the home page
@@ -13,79 +18,39 @@ const BRAND_BATCH = 60; // brands added per "More brands" tap on the home page
 // the most stores), every brand A–Z (the original page), and the most offers.
 export const BRAND_ORDERS = ['popular', 'az', 'offers'];
 const BRAND_TOP = 100; // the two ranked lists stop at the top 100
+const BAR_FROM = 40; // brands before a letter bar is worth its place
 
-/* --- a brand's mark ------------------------------------------------------------ */
-
-// Without a held logo: a monogram in a hue derived from the slug, so a brand
-// looks the same everywhere and on every visit.
-function brandHue(slug) {
-  let h = 0;
-  for (let i = 0; i < slug.length; i++) h = (h * 31 + slug.charCodeAt(i)) % 360;
-  return h;
-}
-
-function brandMonogram(slug, name, small = false) {
-  const m = el('span', 'browse-brand-monogram' + (small ? ' is-small' : ''));
-  m.textContent = (name || slug).trim().charAt(0).toUpperCase();
-  m.style.background = `hsl(${brandHue(slug)} 62% 42%)`;
-  m.setAttribute('aria-hidden', 'true');
-  return m;
-}
-
-// The generated catalogue includes sourced logos, reconstructed marks and name marks.
-export function brandIcon(slug, name, small = false) {
-  const asset = BRAND_ASSETS[slug];
-  if (!asset) return brandMonogram(slug, name, small);
-  const img = el('img', 'browse-brand-logo' + (small ? ' is-small' : ''));
-  img.src = new URL('../' + asset.file, import.meta.url).href;
-  if (asset.background) img.style.backgroundColor = asset.background;
-  if (asset.kind === 'packaging') img.classList.add('is-packaging');
-  img.alt = name || slug;
-  img.loading = 'lazy';
-  img.decoding = 'async';
-  img.addEventListener('error', () => img.replaceWith(brandMonogram(slug, name, small)), { once: true });
-  return img;
-}
-
-// The corner badge shows what the list is ranked by: flyer offers, or (on the
-// most-popular list) how many stores carry the brand this week.
-export function brandPill(brand, badge = 'offers') {
-  const pill = el('a', 'browse-brand-pill');
-  pill.href = `#/browse/brand/${brand.slug}`;
-  const icon = el('span', 'browse-brand-icon');
-  icon.appendChild(brandIcon(brand.slug, nodeName(brand)));
-  const byStores = badge === 'stores';
-  const count = el('span', 'browse-brand-count', byStores ? `🏪 ${brand.stores}` : `📄 ${brand.offers}`);
-  count.title = byStores
-    ? t('browse.brandStoreCount', { count: brand.stores })
-    : t('browse.brandFlyerCount', { count: brand.offers });
-  count.setAttribute('aria-label', count.title);
-  icon.appendChild(count);
-  pill.appendChild(icon);
-  const name = el('span', 'browse-brand-name', nodeName(brand));
-  name.dir = 'auto';
-  pill.appendChild(name);
-  return pill;
-}
-
-/* --- orders ---------------------------------------------------------------------- */
-
-// A–Z by the name the shopper actually sees (locale-aware: Arabic collates in
-// Arabic, English in English) — a copy, never a sort of the cached summary.
-function brandsAtoZ(brands) {
-  const lang = getLang();
-  return brands.slice().sort((a, b) => nodeName(a).localeCompare(nodeName(b), lang, { sensitivity: 'base' }));
-}
-
-// One of the three brand lists (BRAND_ORDERS). Ties keep the summary's own
-// most-offers-first order (a stable sort of a copy).
-function brandsInOrder(brands, order) {
-  if (order === 'az') return brandsAtoZ(brands);
+// One of the two ranked lists. Ties keep the summary's own most-offers-first
+// order (a stable sort of a copy).
+function brandsRanked(brands, order) {
   const [first, second] = order === 'popular' ? ['stores', 'offers'] : ['offers', 'stores'];
   return brands
     .slice()
     .sort((a, b) => b[first] - a[first] || b[second] - a[second])
     .slice(0, BRAND_TOP);
+}
+
+function tiles(brands, badge) {
+  const row = el('div', 'browse-brand-row');
+  row.append(...brands.map((brand) => brandPill(brand, badge)));
+  return row;
+}
+
+/* --- the shopper's own ------------------------------------------------------------- */
+
+// One strip: the starred brands, then (on the brands page) the ones opened
+// lately. Brands with nothing on offer this week are left out until they have
+// something again.
+function ownBrands(brands, { lately = false } = {}) {
+  const box = el('div', 'brand-own');
+  const bySlug = new Map(brands.map((brand) => [brand.slug, brand]));
+  const starred = myBrands().filter((slug) => bySlug.has(slug));
+  const recent = lately ? brandsLately().filter((slug) => bySlug.has(slug) && !starred.includes(slug)) : [];
+  if (!starred.length && !recent.length) return box;
+  const row = el('div', 'brand-strip');
+  row.append(...starred.map((slug) => brandPill(bySlug.get(slug), 'mine')), ...recent.map((slug) => brandPill(bySlug.get(slug))));
+  box.append(el('h2', null, t(starred.length ? 'brands.mine' : 'brands.lately')), row);
+  return box;
 }
 
 /* --- the block on the Browse home ---------------------------------------------------- */
@@ -98,9 +63,8 @@ export function homeBrands(brands) {
   const all = el('a', 'browse-seeall', t('browse.allBrands', { count: brands.length }));
   all.href = '#/browse/brands';
   head.appendChild(all);
-  const row = el('div', 'browse-brand-row');
-  for (const brand of brands.slice(0, HOME_BRANDS)) row.appendChild(brandPill(brand));
-  section.append(head, row);
+  const row = tiles(brands.slice(0, HOME_BRANDS));
+  section.append(ownBrands(brands), head, row);
   // The rest of the list grows in place under the same tiles, in the same
   // most-offers-first order, one batch per tap until every brand is shown.
   if (brands.length > HOME_BRANDS) {
@@ -120,33 +84,166 @@ export function homeBrands(brands) {
   return section;
 }
 
-/* --- the all-brands index ------------------------------------------------------------ */
+/* --- the letter bar -------------------------------------------------------------------- */
 
-export async function renderBrandsIndex(host, page, order = 'az') {
+// Slide a finger (or click) along the letters and the list follows, with the
+// letter shown large beside the finger. The headings stay in the page for
+// everyone who moves by heading, so the bar itself is hidden from them.
+function letterBar(letters, goTo) {
+  const bar = el('div', 'az-bar');
+  bar.setAttribute('aria-hidden', 'true');
+  const marks = letters.map((letter) => el('span', null, letter));
+  const bubble = el('div', 'az-bubble');
+  bar.append(...marks, bubble);
+  const show = (index) => marks.forEach((mark, i) => mark.classList.toggle('is-here', i === index));
+  let at = -1;
+  let box = null;
+  const follow = (e) => {
+    const share = (e.clientY - box.top) / box.height;
+    const next = Math.max(0, Math.min(letters.length - 1, Math.floor(share * letters.length)));
+    if (next === at) return;
+    at = next;
+    bubble.textContent = letters[next];
+    bubble.style.top = `${((next + 0.5) / letters.length) * 100}%`;
+    show(next);
+    goTo(next);
+  };
+  // Pinned where it is while held: the list moves, the letters must not.
+  const pin = () => {
+    box = bar.getBoundingClientRect();
+    Object.assign(bar.style, { position: 'fixed', top: `${box.top}px`, left: `${box.left}px`, width: `${box.width}px`, height: `${box.height}px` });
+  };
+  const letGo = () => {
+    bar.classList.remove('is-held');
+    Object.assign(bar.style, { position: '', top: '', left: '', width: '', height: '' });
+  };
+  bar.addEventListener('pointerdown', (e) => {
+    if (e.button) return;
+    e.preventDefault();
+    bar.setPointerCapture(e.pointerId);
+    bar.classList.add('is-held');
+    pin();
+    at = -1;
+    follow(e);
+  });
+  bar.addEventListener('pointermove', (e) => { if (bar.classList.contains('is-held')) follow(e); });
+  for (const end of ['pointerup', 'pointercancel']) bar.addEventListener(end, letGo);
+  bar.show = show;
+  return bar;
+}
+
+/* --- the page ---------------------------------------------------------------------------- */
+
+// `route`: { order, dept }; `follow(hash)` keeps the address in step with the
+// filters, without a history step per tap.
+export async function renderBrandsIndex(host, page, route, follow) {
+  const state = { order: route.order, dept: route.dept };
   const head = el('div', 'browse-list-head');
-  head.append(backButton(), el('h1', null, t('browse.brands')));
-  const chips = el('div', 'browse-chiprow');
-  for (const id of BRAND_ORDERS) {
-    const chip = el('a', 'quick-chip' + (id === order ? ' is-active' : ''), t(`browse.brandOrder.${id}`));
-    chip.href = id === 'az' ? '#/browse/brands' : `#/browse/brands/${id}`;
-    chip.dir = 'auto';
-    if (id === order) chip.setAttribute('aria-current', 'page');
-    chips.appendChild(chip);
-  }
-  const slot = el('div', 'browse-slot');
-  host.append(head, chips, slot);
+  const count = el('span', 'brand-total');
+  head.append(backButton(), el('h1', null, t('browse.brands')), count);
 
-  const summary = await loadBrowseSummary();
-  if (!page.live()) return;
-  const brands = (summary && summary.brands) || [];
-  if (!brands.length) {
-    slot.appendChild(el('p', 'browse-empty', t('browse.unavailable')));
-    return;
+  const body = el('div', 'brand-index');
+  const finder = createFinder({
+    hint: t('brands.find'),
+    start: page.back?.q || '',
+    onText: (text) => { body.hidden = Boolean(text); noteSpot({ q: text }); },
+  });
+  const top = el('div', 'find-bar is-sticky');
+  top.appendChild(finder.box);
+  host.append(head, top, finder.found, body);
+
+  const own = el('div');
+  const orders = sortBar({
+    active: state.order,
+    options: BRAND_ORDERS.map((id) => ({ id, text: t(`browse.brandOrder.${id}`) })),
+    onPick: (id) => { state.order = id; changed(); },
+  });
+  const depts = departmentRow({
+    active: state.dept, icon: '🏷️', onPick: (id) => { state.dept = id; changed(); },
+  });
+  const lead = el('p', 'browse-brand-order-lead');
+  const list = el('div', 'brand-list');
+  body.append(own, el('div', 'brand-orders'), depts, lead, list);
+  body.querySelector('.brand-orders').appendChild(orders);
+
+  let all = [];
+  let turn = 0;
+  function changed() {
+    follow(`#/browse/brands${state.dept ? `/${state.order}/${state.dept}` : state.order === 'az' ? '' : `/${state.order}`}`);
+    draw();
   }
-  const lead = el('p', 'browse-brand-order-lead', t(`browse.brandOrderLead.${order}`, { count: brands.length, top: BRAND_TOP }));
-  lead.dir = 'auto';
-  const row = el('div', 'browse-brand-row browse-brand-grid');
-  const badge = order === 'popular' ? 'stores' : 'offers';
-  for (const brand of brandsInOrder(brands, order)) row.appendChild(brandPill(brand, badge));
-  slot.append(lead, row);
+
+  async function draw() {
+    const mine = ++turn;
+    let brands = all;
+    if (state.dept) {
+      const map = await import('./brandDepts.js').catch(() => null);
+      if (mine !== turn || !page.live()) return;
+      if (map) brands = all.filter((brand) => map.brandInDept(brand.slug, state.dept));
+    }
+    lead.textContent = state.order !== 'az' ? t(`browse.brandOrderLead.${state.order}`, { top: Math.min(BRAND_TOP, brands.length) })
+      : state.dept ? tn('brands.inDept', brands.length, { dept: nodeName(DEPT_BY_ID.get(state.dept)) })
+        : t('browse.brandOrderLead.az', { count: brands.length });
+    if (state.order !== 'az') {
+      list.className = 'brand-list';
+      list.replaceChildren(tiles(brandsRanked(brands, state.order), state.order === 'popular' ? 'stores' : 'offers'));
+      return;
+    }
+    drawLetters(brands);
+  }
+
+  function drawLetters(brands) {
+    const groups = byLetter(brands, getLang());
+    const column = el('div', 'brand-letters');
+    const parts = groups.map(({ letter, brands: named }) => {
+      const part = el('section', 'brand-letter');
+      part.append(el('h2', null, letter), tiles(named));
+      return part;
+    });
+    column.append(...parts);
+    if (brands.length < BAR_FROM) {
+      list.className = 'brand-list';
+      list.replaceChildren(column);
+      return;
+    }
+    // Where a letter starts, below everything that stays at the top.
+    const clear = () => top.getBoundingClientRect().height + (document.querySelector('.topbar')?.offsetHeight || 0);
+    const bar = letterBar(groups.map((group) => group.letter), (i) => {
+      window.scrollTo(0, parts[i].getBoundingClientRect().top + window.scrollY - clear());
+    });
+    list.className = 'brand-list has-bar';
+    list.replaceChildren(column, bar);
+    let queued = false;
+    const mark = () => {
+      queued = false;
+      if (bar.classList.contains('is-held')) return; // it shows the letter under the finger
+      // Whole from the first moment: shorter while the list starts low on the
+      // screen, full once it has been scrolled up.
+      const tabs = document.querySelector('.tabbar')?.offsetHeight || 0;
+      bar.style.setProperty('--az-room', `${Math.round(window.innerHeight - tabs - bar.getBoundingClientRect().top - 8)}px`);
+      const line = clear() + 24;
+      bar.show(Math.max(0, parts.findLastIndex((part) => part.getBoundingClientRect().top <= line)));
+    };
+    const onScroll = () => {
+      if (!bar.isConnected) return window.removeEventListener('scroll', onScroll);
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(mark);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    mark();
+  }
+
+  const show = (summary) => {
+    all = summary?.brands || [];
+    if (!all.length) {
+      list.replaceChildren(el('p', 'browse-empty', t('browse.unavailable')));
+      return;
+    }
+    count.textContent = all.length.toLocaleString('en-US');
+    own.replaceChildren(ownBrands(all, { lately: true }));
+    draw();
+  };
+  const summary = await loadBrowseSummary();
+  if (page.live()) show(summary);
 }

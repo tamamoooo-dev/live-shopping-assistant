@@ -272,7 +272,9 @@ button { font-family: inherit; }
 @media (max-width: 719.98px) {
   .main { padding-bottom: calc(var(--tabbar-h) + 24px + env(safe-area-inset-bottom)); }
 }
-.page { animation: fade-up 0.25s ease both; }
+/* "backwards", not "both": a finished animation that still holds a transform
+   would make the page the frame for everything fixed inside it. */
+.page { animation: fade-up 0.25s ease backwards; }
 
 .page-head { margin: 6px 2px 18px; }
 .page-head h1 { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.4px; }
@@ -3516,6 +3518,7 @@ html[lang="ar"] .watch-row.is-compact .watch-name { text-align: right; }
   .pick-row { flex-wrap: wrap; gap: 7px; overflow: visible; }
   .pick { height: 36px; padding: 0 12px; font-size: 13px; }
   .is-sticky { position: static; }
+  .find-bar.is-sticky { position: sticky; }
 }
 
 /* --- the biggest discounts: the strip on the home page --- */
@@ -3694,12 +3697,104 @@ html[lang="ar"] .watch-row.is-compact .watch-name { text-align: right; }
 }
 @media (min-width: 720px) { .toast { bottom: 24px; } }
 
-/* --- brand tiles: a home-screen of app icons (5 across on a phone, 6 wider) --- */
+/* --- the find box: Browse home, the brands page, inside a brand --- */
+.find { position: relative; margin: 0 0 12px; }
+.find-lens { position: absolute; left: 15px; top: 50%; transform: translateY(-50%); display: flex; color: var(--muted); pointer-events: none; }
+.find-input {
+  display: block; width: 100%; height: 48px; padding: 0 48px 0 43px;
+  font: inherit; font-size: 16px; /* >=16px avoids iOS zoom on focus */
+  color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  box-shadow: var(--shadow-sm); outline: none; appearance: none; -webkit-appearance: none; transition: border-color 0.15s, box-shadow 0.15s;
+}
+.find-input::placeholder { color: var(--muted); opacity: 1; }
+.find-input::-webkit-search-cancel-button { display: none; }
+.find-input:focus { border-color: var(--brand-2); box-shadow: 0 0 0 4px var(--brand-soft); }
+.find-clear {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%); display: grid; place-items: center;
+  width: 36px; height: 36px; padding: 0; color: var(--muted); background: var(--surface-2); border: 0; border-radius: 50%; cursor: pointer;
+}
+.find-clear[hidden] { display: none; }
+.find.is-small .find-input { height: 44px; border-radius: 14px; }
+.find.is-small .find-clear { width: 32px; height: 32px; }
+.find-bar { margin: 0 -14px; padding: 6px 14px; }
+.find-bar .find { margin: 0; }
+
+/* What it finds: rows, because a name has to be read to be recognised. */
+.found { padding: 2px 0 10px; }
+.found-part { margin: 0 0 16px; }
+.found-part h2, .brand-own h2 { margin: 0 2px 8px; font-size: 15px; font-weight: 800; letter-spacing: -0.1px; }
+.found-part h2 { unicode-bidi: plaintext; text-align: left; }
+.brand-rows { overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-sm); }
+.brand-row { display: flex; align-items: center; }
+.brand-row + .brand-row, .aisle-row + .aisle-row { border-top: 1px solid var(--line); }
+.brand-row > a {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 10px 0 10px 12px; color: inherit; text-decoration: none;
+}
+.brand-row > a:hover, .aisle-row:hover { background: var(--brand-soft); }
+.brand-row .browse-brand-logo, .brand-row .browse-brand-monogram { width: 46px; height: 46px; border-radius: 14px; padding: 5px; font-size: 20px; }
+.brand-row-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.brand-row-names { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+.brand-row-names strong { font-size: 15.5px; font-weight: 800; letter-spacing: -0.1px; }
+.brand-row-names span { font-size: 13.5px; font-weight: 600; color: var(--muted); }
+.brand-row-note { font-size: 12.5px; font-weight: 600; color: var(--muted); unicode-bidi: plaintext; text-align: left; }
+.star-btn {
+  flex: none; display: grid; place-items: center; width: 48px; height: 48px; padding: 0;
+  color: var(--muted); background: none; border: 0; border-radius: 50%; cursor: pointer; transition: transform 0.15s, color 0.15s;
+}
+.star-btn:active { transform: scale(0.86); }
+.star-btn.is-on { color: #f59e0b; }
+.star-btn.is-on svg { fill: currentColor; }
+.aisle-row { display: flex; align-items: center; gap: 12px; padding: 13px 14px; color: inherit; text-decoration: none; }
+.aisle-row-icon { width: 46px; margin-inline-start: -2px; text-align: center; font-size: 24px; line-height: 1; }
+.aisle-row strong { flex: 1; min-width: 0; font-size: 15px; font-weight: 700; text-align: left; }
+.aisle-row-count { font-size: 12.5px; font-weight: 600; color: var(--muted); unicode-bidi: plaintext; }
+.found-wait { display: flex; align-items: center; gap: 9px; margin: 4px 4px 16px; font-size: 13.5px; font-weight: 600; color: var(--muted); }
+.found-wait[hidden] { display: none; }
+.found-none { margin: 14px 4px 16px; font-size: 15px; font-weight: 600; color: var(--muted); }
+.found-everywhere {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 50px; padding: 10px 15px; font: inherit; font-size: 14.5px; font-weight: 700;
+  color: var(--brand); text-align: left; background: var(--brand-soft); border: 1px solid var(--brand-ring); border-radius: 16px; cursor: pointer;
+}
+.found-everywhere svg { flex: none; }
+
+/* --- the brands page --- */
+.brand-total { margin-inline-start: auto; padding: 4px 11px; font-size: 13px; font-weight: 800; color: var(--muted); background: var(--surface-2); border-radius: var(--pill); font-variant-numeric: tabular-nums; }
+.brand-total:empty { display: none; }
+.brand-own { margin: 8px 0 0; }
+.brand-own:empty { display: none; }
+.brand-strip {
+  display: flex; gap: 12px; margin: 0 -14px 14px; padding: 6px 16px 4px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
+}
+.brand-strip::-webkit-scrollbar { display: none; }
+.brand-strip .browse-brand-pill { flex: 0 0 62px; }
+.brand-orders { margin: 6px 0 4px; }
+.brand-letter { margin: 0 0 18px; }
+.brand-letter h2 { margin: 0 2px 8px; font-size: 19px; font-weight: 900; color: var(--brand); }
+.brand-list.has-bar { display: grid; grid-template-columns: minmax(0, 1fr) 24px; gap: 0 4px; margin-right: -10px; }
+/* Halfway down the space between the find box and the tab bar; --az-room is
+   what is left below the start of the list (brandsPage.js). */
+.az-bar {
+  --screen: 100vh; --az-h: clamp(380px, calc(var(--screen) - 300px), 600px);
+  position: sticky; top: calc((var(--screen) + var(--topbar-h) + 64px - var(--tabbar-h) - var(--az-h)) / 2); align-self: start; z-index: 5;
+  display: flex; flex-direction: column; height: clamp(200px, var(--az-room, 100vh), var(--az-h));
+  color: var(--brand); cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none;
+}
+@supports (height: 100dvh) { .az-bar { --screen: 100dvh; } }
+.az-bar span { flex: 1; min-height: 0; display: grid; place-items: center; font-size: 10.5px; font-weight: 800; line-height: 1; border-radius: 7px; }
+.az-bar .is-here { color: #fff; background: var(--brand); }
+@media (prefers-color-scheme: dark) { .az-bar .is-here { color: #10131f; } }
+.az-bubble {
+  position: absolute; right: 40px; display: none; place-items: center; width: 62px; height: 62px; margin-top: -31px;
+  font-size: 32px; font-weight: 900; color: #fff; background: var(--grad); border-radius: 50% 50% 8px 50%; box-shadow: var(--shadow); pointer-events: none;
+}
+.az-bar.is-held .az-bubble { display: grid; }
+
+/* --- brand tiles: a home-screen of app icons (5 across on a phone, more wider) --- */
 .browse-brand-row {
-  display: grid; grid-template-columns: repeat(5, 1fr);
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 14px 8px; padding: 4px 2px 2px;
 }
-@media (min-width: 560px) { .browse-brand-row { grid-template-columns: repeat(6, 1fr); } }
+@media (min-width: 560px) { .browse-brand-row { grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); } }
 .browse-brand-pill {
   display: flex; flex-direction: column; align-items: center; gap: 6px;
   padding: 0; text-decoration: none; color: inherit;
@@ -3711,7 +3806,7 @@ html[lang="ar"] .watch-row.is-compact .watch-name { text-align: right; }
 .browse-brand-icon { position: relative; display: block; width: 100%; max-width: 64px; }
 .browse-brand-icon .browse-brand-monogram,
 .browse-brand-icon .browse-brand-logo {
-  width: 100%; height: auto; aspect-ratio: 1; font-size: 22px;
+  display: flex; width: 100%; height: auto; aspect-ratio: 1; font-size: 22px;
 }
 .browse-brand-pill:hover .browse-brand-monogram,
 .browse-brand-pill:hover .browse-brand-logo { box-shadow: var(--shadow); }
@@ -3727,9 +3822,9 @@ html[lang="ar"] .watch-row.is-compact .watch-name { text-align: right; }
   background: var(--brand); border: 2px solid var(--surface);
   border-radius: 999px; padding: 0 5px; line-height: 15px; white-space: nowrap;
 }
-.browse-brand-grid { padding-bottom: 18px; }
+.browse-brand-count.is-mine { color: #3b2503; background: #fbbf24; }
 .browse-brands-more { margin-top: 16px; }
-.browse-brand-order-lead { margin: 0 0 12px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.browse-brand-order-lead { margin: 4px 2px 12px; font-size: 13px; font-weight: 600; color: var(--muted); unicode-bidi: plaintext; text-align: left; }
 
 /* --- brand page: identity hero + product families --- */
 .browse-brand-monogram {
@@ -3767,6 +3862,7 @@ html[lang="ar"] .watch-row.is-compact .watch-name { text-align: right; }
 .browse-brand-hero h1 {
   margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.3px;
 }
+.browse-brand-hero .star-btn { margin-inline-start: auto; width: 44px; height: 44px; background: var(--surface); border: 1px solid var(--line); }
 .browse-brand-stats { margin: 3px 0 0; font-size: 13px; font-weight: 600; color: var(--muted); }
 .browse-brand-families { margin: 0 2px; }
 .browse-section-head { margin: 8px 2px 10px; }
@@ -3793,6 +3889,17 @@ html[lang="ar"] .watch-row.is-compact .watch-name { text-align: right; }
 .search-suggestions li { padding:10px 14px; border-radius:8px; cursor:pointer; }
 .search-suggestions li:hover, .search-suggestions li[aria-selected="true"] { background:#6095e833; }
 .search-suggestions strong, .search-suggestions small { display:block; }
+.search-suggestions li.is-brand { padding:7px 10px 7px 8px; direction:ltr; }
+/* A brand's page, offered among the suggestions and above the results. */
+.search-suggestions li.is-brand, .brand-hint { display:flex; align-items:center; gap:11px; }
+.brand-hint { margin:8px 0 12px; padding:9px 12px 9px 9px; color:inherit; text-decoration:none; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow-sm); }
+.brand-hint:hover { border-color:var(--brand-ring); }
+.search-suggestions .browse-brand-logo, .search-suggestions .browse-brand-monogram { width:38px; height:38px; border-radius:11px; padding:4px; font-size:17px; }
+.brand-hint .browse-brand-logo, .brand-hint .browse-brand-monogram { width:44px; height:44px; border-radius:13px; padding:5px; font-size:19px; }
+.brand-hint-text { flex:1; min-width:0; display:flex; flex-direction:column; gap:1px; }
+.brand-hint-text strong { font-size:15px; font-weight:800; text-align:left; overflow-wrap:anywhere; }
+.brand-hint-text span { font-size:12.5px; font-weight:600; color:var(--muted); unicode-bidi:plaintext; text-align:left; }
+.brand-hint-go { flex:none; font-size:24px; line-height:1; color:var(--muted); }
 .search-suggestions small { margin-top:3px; opacity:.7; font-size:12px; }
 .knowledge-dialog { width:min(700px, calc(100vw - 28px)); max-height:85vh; overflow:auto; padding:24px; border:1px solid #8592aa66; border-radius:18px; color:inherit; background:Canvas; }
 .knowledge-dialog::backdrop { background:#0008; }

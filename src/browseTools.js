@@ -94,14 +94,14 @@ export function choiceRow({ label, items, active, onPick, cls = '' }) {
   return row;
 }
 
-export function departmentRow({ active = '', onPick }) {
+export function departmentRow({ active = '', onPick, icon = '🔥' }) {
   return choiceRow({
     label: t('browse.departments'),
     active,
     onPick,
     cls: 'pick-depts',
     items: [
-      { id: '', icon: '🔥', text: t('browse.allAisle') },
+      { id: '', icon, text: t('browse.allAisle') },
       ...DEPARTMENTS.map((d) => ({ id: d.id, icon: d.icon, text: nodeName(d) })),
     ],
   });

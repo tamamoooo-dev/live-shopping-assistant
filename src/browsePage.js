@@ -7,8 +7,8 @@
 //   #/browse/rail/drops[/<dept>]  → the biggest discounts, all or one department
 //   #/browse/dept/<id>            → a department (aisle row + listing)
 //   #/browse/aisle/<id>           → one aisle, on its department's page
-//   #/browse/brands[/<order>]     → every brand (brandsPage.js)
-//   #/browse/brand/<slug>         → a brand: identity, product families,
+//   #/browse/brands[/<order>[/<dept>]] → every brand (brandsPage.js)
+//   #/browse/brand/<slug>[?q=…]   → a brand: identity, product families,
 //                                   flyer offers, online stores
 //
 // Biggest discounts is the only rail (the owner removed the others).
@@ -24,13 +24,17 @@ import { loadBrowseSummary, browseOffers } from './brochure.js';
 import { createMemory, adaptiveSearch } from './core.js';
 import { el, createMarketplace } from './marketplace.js';
 import { ONLINE_STORES, BEST_EFFORT_ONLINE_STORES, rankOnlineResults } from './onlineStores.js';
-import { createFeed, loadPool, rankDeals, spotlight } from './deals.js';
+import { createFeed, loadPool, rankDeals, spotlight, offerHas } from './deals.js';
 import { dealCard, dealSkeletons, riyals } from './dealCard.js';
 import { createDealList, poolSource } from './dealList.js';
 import {
   DEPARTMENTS, DEPT_BY_ID, nodeName, backButton, choiceRow, departmentRow, storePicker, myStores, sortBar, viewToggle, savedView,
 } from './browseTools.js';
-import { brandIcon, homeBrands, renderBrandsIndex, BRAND_ORDERS } from './brandsPage.js';
+import { homeBrands, renderBrandsIndex, BRAND_ORDERS } from './brandsPage.js';
+import { brandIcon, brandStats, starButton } from './brandTiles.js';
+import { noteBrandOpened } from './myBrands.js';
+import { createFinder } from './finder.js';
+import { ICONS } from './uiIcons.js';
 import { noteSpot } from './pageMemory.js';
 import { toast } from './toast.js';
 import { t } from './i18n.js';
@@ -44,14 +48,15 @@ const root = () => document.getElementById('browse-root');
 // --- routing ------------------------------------------------------------------
 // app.js routes every #/browse* hash here; this parses the sub-path.
 function parseHash() {
-  const parts = (location.hash || '').replace(/^#\/browse\/?/, '').split(/[/?]/).filter(Boolean);
-  const [kind, id, extra] = parts;
+  const [path, search = ''] = (location.hash || '').replace(/^#\/browse\/?/, '').split('?');
+  const [kind, id, extra] = path.split('/').filter(Boolean);
   if (kind === 'dept' && id) return { view: 'dept', dept: id, aisle: '' };
   if (kind === 'aisle' && id) return { view: 'dept', dept: '', aisle: id };
   // The old #/browse/brands/all links open A–Z, the original page.
-  if (kind === 'brands') return { view: 'brands', order: BRAND_ORDERS.includes(id) ? id : 'az' };
-  if (kind === 'brand' && id) return { view: 'brand', brand: id };
-  if (kind === 'rail' && id === RAIL) return { view: 'deals', dept: DEPT_BY_ID.has(extra) ? extra : '' };
+  const dept = DEPT_BY_ID.has(extra) ? extra : '';
+  if (kind === 'brands') return { view: 'brands', order: BRAND_ORDERS.includes(id) ? id : 'az', dept };
+  if (kind === 'brand' && id) return { view: 'brand', brand: id, q: new URLSearchParams(search).get('q') || '' };
+  if (kind === 'rail' && id === RAIL) return { view: 'deals', dept };
   return { view: 'home' };
 }
 
@@ -68,7 +73,7 @@ export function initBrowsePage(back = null) {
   const route = parseHash();
   host.replaceChildren();
   if (route.view === 'deals') renderDeals(host, route, page);
-  else if (route.view === 'brands') renderBrandsIndex(host, page, route.order);
+  else if (route.view === 'brands') renderBrandsIndex(host, page, route, setAddress);
   else if (route.view === 'dept') renderDepartment(host, route, page);
   else if (route.view === 'brand') renderBrand(host, route, page);
   else renderHome(host, page);
@@ -171,7 +176,15 @@ function renderHome(host, page) {
   hero.appendChild(el('h1', null, t('browse.title')));
   const lead = el('p', 'browse-lead', t('browse.lead'));
   hero.appendChild(lead);
-  host.append(hero, dealSpot(page));
+  // Everything below the find box steps aside while something is typed in it.
+  const body = el('div');
+  const finder = createFinder({
+    hint: t('brands.find'),
+    start: page.back?.q || '',
+    onText: (text) => { body.hidden = Boolean(text); noteSpot({ q: text }); },
+  });
+  body.appendChild(dealSpot(page));
+  host.append(hero, finder.box, finder.found, body);
 
   // Departments are drawn at once; their counts arrive with the summary.
   const depts = el('section', 'browse-depts');
@@ -193,7 +206,7 @@ function renderHome(host, page) {
   }
   depts.appendChild(grid);
   const brands = el('div', 'browse-slot');
-  host.append(depts, brands);
+  body.append(depts, brands);
 
   const paint = (summary) => {
     if (summary.totals) {
@@ -373,14 +386,16 @@ function renderDeals(host, route, page) {
 /* --- listings: a department, a brand ------------------------------------------------- */
 
 // The shared lower half: stores, order, grid or list, and the running list.
-// `scope()` says what to read right now.
-function listing(host, page, { scope, auto = true, onFamilies = null }) {
+// `scope()` says what to read right now, `typed()` what the shopper searches
+// for inside the list, and `nothing()` draws the answer when that finds nothing.
+function listing(host, page, { scope, auto = true, onFamilies = null, typed = () => '', nothing = null }) {
   const state = { order: page.back?.order === 'price' ? 'price' : 'discount' };
   const slot = el('div', 'browse-slot');
   const top = el('div');
   const picker = storePicker({ onChange: () => { reload(); toListTop(top); } });
+  const empty = emptyList(picker);
   const list = createDealList(slot, {
-    view: savedView(), auto, empty: emptyList(picker), onShown: (count) => noteSpot({ shown: count }),
+    view: savedView(), auto, empty: () => (typed() && nothing ? nothing() : empty()), onShown: (count) => noteSpot({ shown: count }),
   });
   const sort = sortBar({
     active: state.order,
@@ -401,8 +416,13 @@ function listing(host, page, { scope, auto = true, onFamilies = null }) {
       if (data?.families && page.live()) onFamilies?.(data.families);
       return data;
     };
+    const text = typed();
     list.show(createFeed({
-      load, sort: state.order, ahead: AHEAD, sources: scopeSources({ ...scope(), stores: myStores(), order: state.order }),
+      load,
+      sort: state.order,
+      ahead: text ? 0 : AHEAD,
+      keep: text ? (offer) => offerHas(offer, text) : null,
+      sources: scopeSources({ ...scope(), stores: myStores(), order: state.order }),
     }), { count, quiet });
   }
   return { reload, top };
@@ -457,19 +477,26 @@ function renderDepartment(host, route, page) {
 }
 
 // A brand page opens on the brand, not on a filter: its mark, both names and
-// where it is on offer, then its product families, then the offers.
+// where it is on offer, then its product families, then the offers. Opened
+// from the find box ("tuna" → Goody), it shows that product first.
 function renderBrand(host, route, page) {
-  const state = { aisle: page.back?.family || '' };
+  const state = { aisle: page.back?.family || '', q: route.q };
+  noteBrandOpened(route.brand);
   const hero = el('div', 'browse-brand-hero');
   const meta = el('div', 'browse-brand-meta');
   const h1 = el('h1', null, route.brand);
   h1.dir = 'auto';
   meta.appendChild(h1);
-  hero.append(backButton(), brandIcon(route.brand, route.brand), meta);
+  hero.append(backButton(), brandIcon(route.brand, route.brand), meta, starButton(route.brand, route.brand));
   const families = el('div', 'browse-brand-families');
   const flyerHead = el('div', 'browse-section-head');
   flyerHead.appendChild(el('h2', null, t('browse.flyerOffers')));
-  host.append(hero, families, flyerHead);
+  const inside = insideSearch(state.q, (text) => {
+    state.q = text;
+    setAddress(`#/browse/brand/${route.brand}${text ? `?q=${encodeURIComponent(text)}` : ''}`);
+    body.reload({ quiet: true });
+  });
+  host.append(hero, families, flyerHead, inside.box);
 
   // The engine sends a brand's families with its first page; they describe the
   // whole brand, so they are drawn once and stay whatever is filtered.
@@ -487,7 +514,20 @@ function renderBrand(host, route, page) {
   };
   // "Show more" rather than endless loading: the online results sit below.
   const body = listing(host, page, {
-    scope: () => ({ brand: route.brand, aisle: state.aisle }), auto: false, onFamilies: drawFamilies,
+    scope: () => ({ brand: route.brand, aisle: state.aisle }),
+    auto: false,
+    onFamilies: drawFamilies,
+    typed: () => state.q,
+    nothing: () => {
+      const box = el('div', 'browse-empty');
+      const words = el('p', null, t('brands.insideNone', { q: state.q }));
+      words.dir = 'auto';
+      const all = el('button', 'browse-more', t('brands.insideAll'));
+      all.type = 'button';
+      all.addEventListener('click', () => inside.clear());
+      box.append(words, all);
+      return box;
+    },
   });
   body.reload({ count: page.back?.shown || 0 });
 
@@ -495,11 +535,57 @@ function renderBrand(host, route, page) {
     if (!page.live()) return;
     const brand = summary?.brands?.find((b) => b.slug === route.brand);
     if (brand) {
-      h1.textContent = nodeName(brand);
-      meta.appendChild(el('p', 'browse-brand-stats', t('browse.brandStats', { offers: brand.offers, stores: brand.stores })));
+      const name = nodeName(brand);
+      h1.textContent = name;
+      const other = name === brand.en ? brand.ar : brand.en;
+      const stats = el('p', 'browse-brand-stats');
+      if (other && other !== name) {
+        const second = el('bdi', null, other);
+        stats.append(second, ' · ');
+      }
+      stats.append(brandStats(brand));
+      meta.appendChild(stats);
+      hero.querySelector('.star-btn').replaceWith(starButton(brand.slug, name));
+      inside.hint(t('brands.inside', { name }));
     }
+    // A brand with a handful of offers has nothing to search through.
+    inside.box.hidden = !state.q && brand && brand.offers < 12;
     renderOnlineBrand(host, brand?.en || route.brand, page);
   });
+}
+
+// Search inside the list on screen, as it is typed.
+function insideSearch(start, onText) {
+  const box = el('div', 'find is-small');
+  const lens = el('span', 'find-lens');
+  lens.innerHTML = ICONS.search;
+  const input = el('input', 'find-input');
+  Object.assign(input, { type: 'search', enterKeyHint: 'search', autocomplete: 'off', spellcheck: false, dir: 'auto', value: start });
+  input.setAttribute('autocapitalize', 'off');
+  const clear = el('button', 'find-clear');
+  clear.type = 'button';
+  clear.innerHTML = ICONS.close;
+  clear.title = t('brands.clear');
+  clear.setAttribute('aria-label', clear.title);
+  clear.hidden = !start;
+  box.append(lens, input, clear);
+  let last = start;
+  let timer = 0;
+  const say = () => {
+    clearTimeout(timer);
+    const text = input.value.trim();
+    clear.hidden = !input.value;
+    if (text === last) return;
+    last = text;
+    onText(text);
+  };
+  input.addEventListener('input', () => { clearTimeout(timer); clear.hidden = !input.value; timer = setTimeout(say, 220); });
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { say(); input.blur(); } });
+  const empty = () => { input.value = ''; say(); };
+  clear.addEventListener('click', () => { empty(); input.focus(); });
+  const hint = (text) => { input.placeholder = text; input.setAttribute('aria-label', text); };
+  hint(t('brands.insideIdle'));
+  return { box, clear: empty, hint };
 }
 
 // A brand page is the only Browse view with a safe, canonical query. Search

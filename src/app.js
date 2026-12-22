@@ -14,6 +14,7 @@ import { createMemory, adaptiveSearch } from './core.js';
 import { storeIcon } from './storeIdentity.js';
 import { initKnowledgeSearch } from './knowledgeUI.js';
 import { rememberSearch } from './searchPreferences.js';
+import { warmBrands, brandSuggestions, showBrandHint } from './brandHint.js';
 import { loadBrochures, searchOffers, storeLabel } from './brochure.js';
 import { initBrochuresPage } from './brochures.js';
 import { refreshMinimartsBadge } from './minimartsSection.js';
@@ -308,6 +309,7 @@ async function runSearch(query) {
   setBusy(true);
   status.textContent = tn('search.searching', selected.length);
   results.innerHTML = '';
+  showBrandHint($('brand-hint'), q);
   rememberSearch(q);
   saveRecent(q);
 
@@ -383,7 +385,8 @@ async function runSearch(query) {
 initProfile(); // the local profile: created silently on first open, then reloaded
 applyI18n(); // language metadata (lang; dir stays ltr in Phase 1) + static shell
 initLangSwitch(); // the language chip beside the logo
-initKnowledgeSearch(input, form);
+initKnowledgeSearch(input, form, undefined, brandSuggestions);
+input.addEventListener('focus', warmBrands, { once: true });
 renderChips();
 renderHomeChips();
 route();

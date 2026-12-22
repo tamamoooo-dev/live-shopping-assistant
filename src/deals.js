@@ -12,7 +12,7 @@
 //
 // Prices are never touched here: a deal shows what its flyer says.
 
-import { normalizeText } from './match.js';
+import { normalizeText, canonicalMatchText, expandToken, tokens } from './match.js';
 import { discountPercent } from './discountStatus.js';
 
 /* --- what a deal is worth ------------------------------------------------- */
@@ -21,6 +21,14 @@ export const dealPercent = (offer) => discountPercent(offer) || 0;
 
 export function dealSaving(offer) {
   return dealPercent(offer) ? Math.round((offer.oldPrice - offer.price) * 100) / 100 : 0;
+}
+
+// Whether an offer's names have every word typed so far, in either language:
+// "tun" and "تونة" both find the tuna. For filtering a list as it is typed.
+export function offerHas(offer, text) {
+  const names = canonicalMatchText(`${offer.name || ''} ${offer.nameAr || ''}`).split(' ');
+  return tokens(text).every((token) =>
+    expandToken(token).some((word) => names.some((name) => name.startsWith(word))));
 }
 
 /* --- one card per deal ---------------------------------------------------- */
@@ -56,10 +64,17 @@ function packsClash(a, b) {
   return Math.abs(a.total - b.total) / Math.max(a.total, b.total) > 0.03;
 }
 
+// "6 × 170 g" and "170 g" at one store for one price: the same shelf label, and
+// one reading missed the count.
+function countMissed(a, b) {
+  const [one, many] = [a.packageContents, b.packageContents].sort((x, y) => (x?.pack || 1) - (y?.pack || 1));
+  return a.store === b.store && one?.unit && one.unit === many?.unit && !(one.pack > 1) && many.pack > 1 && one.total === many.each;
+}
+
 export function sameDeal(a, b) {
   if (a.price !== b.price || (a.oldPrice ?? null) !== (b.oldPrice ?? null)) return false;
   if (a.brand?.slug && b.brand?.slug && a.brand.slug !== b.brand.slug) return false;
-  if (packsClash(a.packageContents, b.packageContents)) return false;
+  if (packsClash(a.packageContents, b.packageContents) && !countMissed(a, b)) return false;
   // The English name carries the brand and model, so where both have one it
   // decides; the Arabic name alone is often just the kind of product.
   const english = sameWords(a.name, b.name);
@@ -67,11 +82,12 @@ export function sameDeal(a, b) {
   return sameWords(a.nameAr, b.nameAr) === true;
 }
 
-// The listing a deal shows: the one valid longest, then one with a picture,
-// then the fuller name.
+// The listing a deal shows: the one that read the whole pack, then the one
+// valid longest, then one with a picture, then the fuller name.
 function pickLead(offers) {
   return offers.slice().sort((a, b) =>
-    String(b.validTo || '').localeCompare(String(a.validTo || ''))
+    Number(countMissed(a, b) && b.packageContents.pack > 1) - Number(countMissed(a, b) && a.packageContents.pack > 1)
+    || String(b.validTo || '').localeCompare(String(a.validTo || ''))
     || Number(Boolean(b.imageUrl)) - Number(Boolean(a.imageUrl))
     || String(b.name || '').length - String(a.name || '').length)[0];
 }
@@ -170,11 +186,14 @@ const ENGINE_ORDER = {
 //   sources          the lists to join, e.g. [{ rail:'drops', store:'nesto' }, …]
 //   sort             'discount' | 'price' — the order the pages arrive in
 //   discountedOnly   the list ends at the first offer that saves nothing
+//   keep(offer)      false leaves an offer out (a search inside the list)
 //   ahead            start reading the next page when fewer offers than this
 //                    are left, so scrolling does not have to wait for it
 // The engine reads `step` rows at an offset and then drops repeats, so a page
 // can be short without being the last: only an empty page ends a list.
-export function createFeed({ load, sources, sort = 'discount', step = 120, ahead = 0, discountedOnly = false, today = localToday() }) {
+export function createFeed({
+  load, sources, sort = 'discount', step = 120, ahead = 0, discountedOnly = false, keep = null, today = localToday(),
+}) {
   const lanes = sources.map((params) => ({ params, offset: 0, queue: [], done: false, failed: false, reading: null }));
   const book = createDealBook();
   const shown = new Set();
@@ -200,7 +219,7 @@ export function createFeed({ load, sources, sort = 'discount', step = 120, ahead
       }
       if (seen.has(offer.id) || (offer.validTo && offer.validTo < today)) continue;
       seen.add(offer.id);
-      lane.queue.push(offer);
+      if (!keep || keep(offer)) lane.queue.push(offer);
     }
   }
   // One page of a list at a time, whether it is needed now or read ahead.

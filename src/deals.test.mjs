@@ -1,7 +1,7 @@
 // deals.test.mjs — run: node src/deals.test.mjs
 import assert from 'node:assert/strict';
 import {
-  dealPercent, dealSaving, sameDeal, mergeDeals, dealStores, spotlight, createFeed, loadPool, rankDeals, localToday,
+  dealPercent, dealSaving, sameDeal, mergeDeals, dealStores, spotlight, createFeed, loadPool, rankDeals, localToday, offerHas,
 } from './deals.js';
 
 let n = 0;
@@ -148,6 +148,32 @@ const pages = (offers, step) => async ({ offset, limit }) => {
   for (let i = 0; i < 6; i += 1) names.push(...(await feed.next(2)).deals);
   assert.deepEqual(names.map((d) => d.lead.price), list.map((o) => o.price), 'nothing is lost or repeated');
   assert.equal(new Set(asked).size, asked.length, 'and no page is read twice');
+}
+
+/* one shelf label read twice, once without its count */
+{
+  const g = (each, pack) => ({ unit: 'g', each, pack, total: each * pack });
+  const milk = (fields) => offer({ store: 'almadina', name: 'Almarai Evaporated Milk', price: 8.95, oldPrice: 19.95, ...fields });
+  const one = milk({ packageContents: g(170, 1), validTo: '2026-12-24' });
+  const six = milk({ packageContents: g(170, 6) });
+  const [deal, ...more] = mergeDeals([one, six]);
+  assert.deepEqual([more.length, deal.lead], [0, six], 'one card, showing the whole pack');
+  assert.equal(mergeDeals([one, milk({ packageContents: g(170, 6), store: 'nesto' })]).length, 2, 'two stores may sell two sizes');
+  assert.equal(mergeDeals([one, milk({ packageContents: g(400, 1) })]).length, 2, 'and two sizes stay two deals');
+}
+
+/* searching inside a list */
+{
+  const tuna = offer({ name: 'Goody Light Tuna In Water 160 g', nameAr: 'قودي لحم تونة خفيف' });
+  for (const text of ['tuna', 'tun', 'light tu', 'تونة', 'التونة', 'goody تون']) assert.ok(offerHas(tuna, text), text);
+  for (const text of ['mayo', 'tuna mayo', 'una']) assert.ok(!offerHas(tuna, text), text);
+  assert.ok(offerHas(tuna, ''), 'nothing typed leaves nothing out');
+
+  // Kept offers come from as many pages as it takes.
+  const list = Array.from({ length: 7 }, (_, i) => offer({ name: i === 5 ? 'Sea Tuna' : `Thing ${i} kind${i}`, price: 10 + i, oldPrice: 100 }));
+  const feed = createFeed({ load: pages(list, 2), sources: [{}], step: 2, keep: (o) => offerHas(o, 'tuna'), today: '2026-12-22' });
+  const found = await feed.next(24);
+  assert.deepEqual([found.deals.map((d) => d.lead.name), found.done], [['Sea Tuna'], true]);
 }
 
 assert.equal(localToday(new Date(2026, 0, 5, 23, 30)), '2026-01-05', "the shopper's own calendar day");

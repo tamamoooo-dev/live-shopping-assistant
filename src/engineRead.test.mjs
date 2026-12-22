@@ -75,6 +75,17 @@ const list = (...ids) => ({ offers: ids });
   while (order.length < 4 || open.length) { open.shift()?.(); await settle(); }
   assert.deepEqual((await Promise.all(all)).map((a) => a.offers[0]), ['z', 'z', 'z', 'z']);
 }
+// A search is remembered while the app is open, and not between visits.
+{
+  const w = world([list('s')]);
+  await engineRead(URL_A, { valid, onPhone: false });
+  await engineRead(URL_A, { valid, onPhone: false });
+  await settle();
+  assert.deepEqual([w.asked, w.shelf.size], [1, 0]);
+  restart(w);
+  await engineRead(URL_A, { valid, onPhone: false });
+  assert.equal(w.asked, 2);
+}
 // Two askers, one request; then no request while the answer is fresh.
 {
   const w = world([list('z')]);

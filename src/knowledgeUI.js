@@ -2,7 +2,9 @@ import { queryBrochureKnowledge } from './knowledgeClient.js';
 import { t, getLang } from './i18n.js';
 import { preferredSuggestions, mergeSuggestions } from './searchPreferences.js';
 
-export function initKnowledgeSearch(input, form, lookup = queryBrochureKnowledge) {
+// `shortcuts(query)` puts rows of another kind above the completions: each draws
+// itself and opens something instead of filling the box (brandHint.js).
+export function initKnowledgeSearch(input, form, lookup = queryBrochureKnowledge, shortcuts = () => []) {
   const list = document.getElementById('search-suggestions');
   let suggestions = [], active = -1, revision = 0, timer;
   let touch = null, pendingPaint = null;
@@ -15,8 +17,11 @@ export function initKnowledgeSearch(input, form, lookup = queryBrochureKnowledge
     input.removeAttribute('aria-activedescendant');
   };
   function accept(index) {
-    if (!suggestions[index]) return;
-    acceptValue(suggestions[index].value);
+    if (suggestions[index]) take(suggestions[index]);
+  }
+  function take(suggestion) {
+    if (!suggestion.open) return acceptValue(suggestion.value);
+    close(); input.blur(); suggestion.open();
   }
   function acceptValue(value) {
     input.value = value;
@@ -32,8 +37,11 @@ export function initKnowledgeSearch(input, form, lookup = queryBrochureKnowledge
       const li = document.createElement('li');
       li.id = `completion-${i}`; li.setAttribute('role', 'option');
       li.setAttribute('aria-selected', 'false'); li.dir = 'auto';
-      const title = document.createElement('strong'); title.textContent = suggestion.value;
-      li.append(title);
+      if (suggestion.draw) suggestion.draw(li);
+      else {
+        const title = document.createElement('strong'); title.textContent = suggestion.value;
+        li.append(title);
+      }
       // Keep focus, and consume the completed click before replacing the list.
       // Removing a row on pointerdown can send the click to a source below it.
       li.addEventListener('pointerdown', event => {
@@ -58,7 +66,7 @@ export function initKnowledgeSearch(input, form, lookup = queryBrochureKnowledge
     if (!suggestions[index]) return;
     const finger = event.touches[0];
     touch = { id:finger.identifier, x:finger.clientX, y:finger.clientY,
-      value:suggestions[index].value, query:input.value, moved:false };
+      suggestion:suggestions[index], query:input.value, moved:false };
   }, {passive:true});
   list.addEventListener('touchmove', event => {
     if (!touch) return;
@@ -72,9 +80,9 @@ export function initKnowledgeSearch(input, form, lookup = queryBrochureKnowledge
     // Safari may omit click after pointerdown was cancelled. Accept a completed
     // tap here and suppress its compatibility mouse click before repainting.
     event.preventDefault(); event.stopPropagation();
-    const value = touch.value;
+    const { suggestion } = touch;
     touch = null; pendingPaint = null;
-    acceptValue(value);
+    take(suggestion);
   }, {passive:false});
   function update() {
     clearTimeout(timer);
@@ -82,7 +90,7 @@ export function initKnowledgeSearch(input, form, lookup = queryBrochureKnowledge
     if (!query.trim()) { close(); return; }
     // Local preferences are synchronous, even on the first cold/offline visit.
     const personal = preferredSuggestions(query, Date.now(), { stepwise: true });
-    paint(mergeSuggestions(personal, []));
+    paint([...shortcuts(query), ...mergeSuggestions(personal, [])]);
     timer = setTimeout(async () => {
       try {
         // Rank a wider set locally so a favourite brand can outrank the eight
@@ -90,7 +98,7 @@ export function initKnowledgeSearch(input, form, lookup = queryBrochureKnowledge
         const found = await lookup('suggest', { query, options: { sizes: true, varieties: true, limit:100, lang: getLang() } });
         if (current !== revision || document.activeElement !== input || active >= 0) return;
         const preferred = preferredSuggestions(query, Date.now(), { stepwise:true, candidates:found });
-        paint(mergeSuggestions(preferred, found));
+        paint([...shortcuts(query), ...mergeSuggestions(preferred, found)]);
       } catch { /* history remains usable when the background index is unavailable */ }
     }, 160);
   }

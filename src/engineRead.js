@@ -17,6 +17,7 @@
 const HOUR = 3600000;
 const SHELF = 'lsa-market-v1'; // Cache API bucket
 const SHELF_MAX = 60;
+const MEMORY_MAX = 80;
 
 const real = {
   fetch: (...args) => fetch(...args),
@@ -32,7 +33,12 @@ export function _setEngineIo(parts) {
   inFlight.clear();
 }
 
-const memory = new Map(); // url -> { at, data }
+const memory = new Map(); // url -> { at, data }, the latest answers last
+function remember(url, entry) {
+  memory.delete(url);
+  memory.set(url, entry);
+  if (memory.size > MEMORY_MAX) memory.delete(memory.keys().next().value);
+}
 const inFlight = new Map(); // url -> promise
 
 const AT_ONCE = 2;
@@ -84,7 +90,7 @@ async function keep(url, data) {
 
 const PAUSES = [900, 2500, 5000];
 
-function ask(url, valid) {
+function ask(url, valid, onPhone) {
   if (inFlight.has(url)) return inFlight.get(url);
   const job = (async () => {
     for (let attempt = 0; ; attempt += 1) {
@@ -95,8 +101,8 @@ function ask(url, valid) {
         });
         if (res.ok) {
           if (valid(data)) {
-            memory.set(url, { at: io.now(), data });
-            keep(url, data);
+            remember(url, { at: io.now(), data });
+            if (onPhone) keep(url, data);
             return data;
           }
           return null; // answered, but not with a list: asking again changes nothing
@@ -121,25 +127,27 @@ function ask(url, valid) {
 //   heldFor    how old a kept copy may be to be shown while a newer one loads
 //   lastResort how old a kept copy may be when the engine cannot be reached
 //   same       whether two answers read the same (then onFresh stays silent)
+//   onPhone    false for answers not worth keeping between visits (a search)
 export async function engineRead(url, {
   valid = Boolean, freshFor = HOUR / 6, heldFor = 8 * HOUR, lastResort = 72 * HOUR, same = null, onFresh = null,
+  onPhone = true,
 } = {}) {
   const now = io.now();
   const recent = memory.get(url);
   if (recent && now - recent.at < freshFor) return recent.data;
 
-  const copy = recent || (await held(url));
+  const copy = recent || (onPhone ? await held(url) : null);
   if (copy && now - copy.at < freshFor) {
-    memory.set(url, copy);
+    remember(url, copy);
     return copy.data;
   }
   if (copy && now - copy.at < heldFor) {
-    ask(url, valid).then((data) => {
+    ask(url, valid, onPhone).then((data) => {
       if (data && onFresh && !(same && same(copy.data, data))) onFresh(data);
     });
     return copy.data;
   }
-  const data = await ask(url, valid);
+  const data = await ask(url, valid, onPhone);
   if (data) return data;
   return copy && now - copy.at < lastResort ? copy.data : null;
 }

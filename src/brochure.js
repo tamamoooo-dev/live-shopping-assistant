@@ -333,24 +333,15 @@ export async function loadBrochureCover(b) {
 // flyer deep-link). This is how the search page compares ONLINE prices with
 // PHYSICAL-store flyer prices. Prices are aggregator-AI-extracted from flyer
 // images (the engine's `note` repeats this), so the UI must keep the "from the
-// flyer" framing and the click-through to the flyer itself. Cached per query
-// for the page session. Never throws.
-const offersCache = new Map();
-export function searchOffers(query, limit = 50) {
+// flyer" framing and the click-through to the flyer itself. Held per query for
+// the page session, like the two price histories below; a read the engine was
+// too busy for is asked again and never remembered (engineRead.js). Never throws.
+const forQuery = (path, valid) => engineRead(`${ENGINE_BASE}${path}`, { valid, onPhone: false });
+export async function searchOffers(query, limit = 50) {
   const q = (query || '').trim();
-  if (!q) return Promise.resolve(null);
-  const key = `${q}:${limit}`;
-  if (!offersCache.has(key)) {
-    if (offersCache.size > 20) offersCache.clear(); // tiny session cache
-    offersCache.set(
-      key,
-      fetch(`${ENGINE_BASE}/offers?q=${encodeURIComponent(q)}&limit=${limit}`)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((j) => (j && Array.isArray(j.offers) && j.offers.length ? j : null))
-        .catch(() => null),
-    );
-  }
-  return offersCache.get(key);
+  if (!q) return null;
+  const j = await forQuery(`/offers?q=${encodeURIComponent(q)}&limit=${limit}`, (doc) => Array.isArray(doc?.offers));
+  return j?.offers.length ? j : null;
 }
 
 // The D4D flyer id embedded in a held brochure's provenance URL. This is data
@@ -596,21 +587,11 @@ export async function joinPriceAlertLink(code, move) {
 // Every saved flyer price for a query, priced per kg / L / piece by the engine
 // (GET /prices/lines). The card keeps the same-product lines and picks the
 // lowest (viewer/valueHistory.js). Null when the engine is unreachable: a
-// missing history never breaks the card. Session-cached per query.
-const linesCache = new Map();
+// missing history never breaks the card.
 export async function valueLinesForQuery(query) {
   const q = (query || '').trim().toLowerCase();
   if (!q) return null;
-  if (!linesCache.has(q)) {
-    linesCache.set(
-      q,
-      fetch(`${ENGINE_BASE}/prices/lines?q=${encodeURIComponent(q)}&limit=2000`)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((j) => (j && Array.isArray(j.offers) ? j : null))
-        .catch(() => null),
-    );
-  }
-  return linesCache.get(q);
+  return forQuery(`/prices/lines?q=${encodeURIComponent(q)}&limit=2000`, (doc) => Array.isArray(doc?.offers));
 }
 
 // --- price history (Pillar 3, read-only) -------------------------------------
@@ -618,31 +599,18 @@ export async function valueLinesForQuery(query) {
 // catalog-wide, offers-harvested history (stage-gated to the query's best
 // match band, grouped per size/variant). Null when nothing is recorded yet or
 // the engine is unreachable (missing history must never break the search).
-// Session-cached per query: the summary is the only consumer, one GET per
-// distinct search.
-const pricesCache = new Map();
 export async function pricesForQuery(query) {
   const q = (query || '').trim().toLowerCase();
   if (!q) return null;
-  if (!pricesCache.has(q)) {
-    pricesCache.set(
-      q,
-      fetch(`${ENGINE_BASE}/prices?q=${encodeURIComponent(q)}`)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((j) => {
-          if (!j || !(j.observations > 0)) return null;
-          return {
-            lowest: j.lowest || null,
-            latest: Array.isArray(j.latest) ? j.latest : [],
-            variants: Array.isArray(j.variants) ? j.variants : [],
-            observations: j.observations,
-            weeks: j.weeks || 0,
-            firstSeen: j.firstSeen || null,
-            trend: j.trend || null,
-          };
-        })
-        .catch(() => null),
-    );
-  }
-  return pricesCache.get(q);
+  const j = await forQuery(`/prices?q=${encodeURIComponent(q)}`, (doc) => doc && typeof doc === 'object');
+  if (!(j?.observations > 0)) return null;
+  return {
+    lowest: j.lowest || null,
+    latest: Array.isArray(j.latest) ? j.latest : [],
+    variants: Array.isArray(j.variants) ? j.variants : [],
+    observations: j.observations,
+    weeks: j.weeks || 0,
+    firstSeen: j.firstSeen || null,
+    trend: j.trend || null,
+  };
 }
