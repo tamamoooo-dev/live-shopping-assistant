@@ -33,7 +33,7 @@ Workers and internal ids keep the old names.
 ## How it fits together
 
 ```
-Browser: this repo (GitHub Pages, ES modules, no build step)
+Browser: this repo (GitHub Pages; src/ packed into dist/ by scripts/stamp.mjs)
   ├─► shopping-connector Worker   stateless live store search
   └─► brochure-engine Worker      D1 + R2 + KV + Queues: flyers, offers,
                                   Vision reads (Mistral), price history,

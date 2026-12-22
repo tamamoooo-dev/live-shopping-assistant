@@ -1,7 +1,21 @@
 # Super Search — Project Handoff
 
-2026-12-22 App uplift, frontend only (HISTORY §77 and §78, live `0000a0e`). Go
+2026-12-22 App uplift, frontend only (HISTORY §77 to §79, live `0407702`). Go
 back with a `restore/2026-12-22-*` tag. New rules:
+- **The owner uses the app almost only on an iPhone** (owner, 2026-12-22: "the pc
+  version is not important"). Speed and looks are judged in Safari's engine at
+  390 points first (how: §9). Fast in a PC browser says nothing about it.
+- **`src/` is packed into `dist/app.js`**, which is what the browser loads. Write
+  in `src/`, never in `dist/`, and run **`node scripts/stamp.mjs`** before every
+  commit and before looking at a change: it packs (esbuild, found beside the
+  engine's tools) and writes the versions in `index.html`. Sources import plain
+  paths, never `?v=`. `stamp.test.mjs` fails on a stale pack or version.
+- **What costs an iPhone:** a blur on anything that repeats, a moving gradient, a
+  `:hover` look outside `@media (hover: hover)` (it sticks after a tap), a field
+  under 16 px (the page zooms), work begun in the first two seconds that the first
+  screen does not need (`later` in `app.js`).
+- **Store pictures go through `pictures.js`**, which asks the store's server for the
+  size a card shows. HungerStation's originals are 1.6 to 10 MB each.
 - **A flyer product opens its product card, never its flyer** (owner,
   2026-12-22): `openProductCard` (`productCard.js`), with "Open the <store>
   flyer" as a button in it. Only Brochures and shared flyer links open the flyer.
@@ -14,9 +28,6 @@ back with a `restore/2026-12-22-*` tag. New rules:
   `browse-fast` = `abf1e7f` in the owner's local engine repository, on
   `58508a4`. Until then about three Browse lists use up D1's ten-second allowance
   and it refuses the next ones; a first visit can wait 5-8 s.
-- **`node scripts/stamp.mjs` before every commit**: it writes the versions in
-  `index.html`; sources import plain paths, never `?v=`. `stamp.test.mjs` fails
-  on a stale one.
 - **The app is kept on the device** (`sw.js` + `src/appShell.js`); off switch:
   `<meta name="app-cache" content="off">`. On localhost only with `?kept`.
 - **All brands draws a letter when it is near** and counts on equally tall rows:
@@ -332,7 +343,7 @@ PARKED, HISTORY §55); analytics dashboards beyond `/__ops`.
 ## 2. System map, repos, URLs
 
 ```
-Browser — static frontend (GitHub Pages, ES modules, NO build step)
+Browser — static frontend (GitHub Pages; ES modules in src/, packed into dist/app.js by scripts/stamp.mjs)
   │   Core → Provider → Strategy → NormalizedResult   (src/core.js, store-agnostic)
   ├─► shopping-connector Worker — STATELESS: live store fetch + normalize
   │     GET /search?provider=<id>&q=<q>  → { provider, query, strategy, count, results[] }
@@ -967,7 +978,7 @@ guarded by `X-Ingest-Secret`: `POST /ingest?store=`, `/prices/backfill[?store=]`
 hop), `/resolve`, `/registry/maintain`, `GET/POST /registry/review`. CORS open
 (incl. DELETE).
 
-## 6. Frontend map (no build step; `index.html` + `styles.css` + `src/`)
+## 6. Frontend map (`index.html` + `styles.css` + `src/`, packed into `dist/`)
 
 | File | Responsibility |
 |---|---|
@@ -978,7 +989,9 @@ hop), `/resolve`, `/registry/maintain`, `GET/POST /registry/review`. CORS open
 | `dealListing.js` `dealList.js` `dealCard.js` `brandsPage.js` `brandFinder.js` `brandTiles.js` | Browse: a list and its filters, its running cards (kept when it is redrawn), a card, the brands page, its find box, the tiles |
 | `productCard.js` `layers.js` `viewer/sheet.js` `viewer/measure.js` | The product card over any page (the viewer's own sheet), layers and Back |
 | `engineRead.js` `knownDeals.js` `readAhead.js` | Reading the engine: kept copies, two questions at a time, retries only while wanted; a list's top from a wider one; reading ahead |
-| `flyerShelf.js` `flyerCards.js` `storePage.js` | Brochures: which flyer leads, the cards, a store's page |
+| `firstScreen.js` (+ a script in `index.html`) | What the app showed first last time is fetched while the app itself still loads |
+| `pictures.js` | A store's picture at card size, and asked for two screens before it is scrolled to |
+| `flyerShelf.js` `flyerCards.js` `storePage.js` | Brochures: which flyer leads, small covers (made in a worker, kept, prepared ahead), the cards, a store's page |
 | `appShell.js` (+ `/sw.js`) `pageMemory.js` `place.js` `toTop.js` | Kept app, return to the same place, redraw only what changed, to the top |
 | `match.js` | **Matching mirror** (rule 2): normalize, synonyms, families (3 tiers: derived > base > produce — fresh-produce nouns are flavour/ingredient modifiers, so "حليب فراولة"/"Strawberry Milk" stay milk), types, `parseSize` (w/ `src` count-trust marker), **`querySize`/`queryTokens`** (size-aware queries, rule 9), relevance, `sameProduct` equivalence, `matchStage`/`queryTokenPresence` (Search-Roadmap stages + SIZE CAP, rule 9 — directional flavour markers: Arabic بنكهة/بطعم/برائحة precede the flavour word, English flavoured/scented follow it), **`JOURNEY_POLICY` + `resolveJourneyPool`** (rule 10 — the shared gate ladder every comparison-shaped feature runs) |
 | `compare.js` | Comparison engine: bilingual flyer listings, **the SHARED gate ladder at the 'summary' tier** (rules 9+10 — stage band → family → type → fresh, excluded counts surfaced), coverage admission, **product-identity lock** (Summary-only policy: anchor = highest-relevance listing; others must cover ⊇ its matched query tokens), best-value w/ median outlier guard, per-variant history verdict |
@@ -1164,10 +1177,18 @@ gates in front of it (user directive).
 
 ## 9. Deploy, verify, develop
 
-**Frontend:** push to `main` → GitHub Pages (~1–2 min + CDN). Verify with a
-cache-buster: `curl ".../src/app.js?cb=$RANDOM"` — CDN `max-age=600`, so a
-stale spot-check within 10 min of a push is normal, not a failed deploy. The
-Pages metadata API 404s unauthenticated — also normal. Local: `node server.js`.
+**Frontend:** `node scripts/stamp.mjs`, commit, push to `main` → GitHub Pages
+(~1–2 min + CDN). Verify with a cache-buster: the `build` in
+`curl ".../?cb=$RANDOM"` — CDN `max-age=600`, so a stale spot-check within
+10 min of a push is normal, not a failed deploy. The Pages metadata API 404s
+unauthenticated — also normal. Local: `node server.js`.
+
+**On an iPhone's engine, from the PC:** Playwright's WebKit (`webkit-2336` in
+`%LOCALAPPDATA%\ms-playwright`, with any `playwright-core` of the same age),
+`devices['iPhone 14']`, `launchPersistentContext` with a very short profile path
+(`subst W: …`). It has no fast JavaScript compiler and paints in software, so
+compare before and after, never with a real phone. With `?kept` the first opening
+after a stamp still shows the version before: open twice.
 
 **Engine:** `node deploy.mjs` (same as `npm run deploy`), run from
 `brochure-engine/`, is the ONLY way to deploy production. It:

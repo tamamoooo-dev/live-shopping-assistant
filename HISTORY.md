@@ -8327,6 +8327,7 @@ was not changed. Each milestone is a tag on `main`:
 | `restore/2026-12-22-4-search-cart` | efc5a8e | Search start page, sizes, Best value, cart, logos |
 | `restore/2026-12-22-5-smooth` | 2fd5ea7 | lighter on slow phones |
 | `restore/2026-12-22-6-card-and-instant-browse` | 3941adb | §78 |
+| `restore/2026-12-22-7-iphone` | 0407702 | §79 |
 
 Measured in headless Edge with the CPU slowed 4x, on a busy PC (noisy): search
 "milk" blocked 7.7-11.8 s in all, now 4.6-4.9 s; longest block of All brands
@@ -8367,3 +8368,44 @@ history rows: every column of 15 lists, the summary and 4 brand pages identical;
 same PC, drops 2.4 -> 0.4 s, a store 2.0 -> 0.1 s, a department 7-10 -> 3-4 s.
 What is left of a department is loading that JSON once per offer; a stored aisle
 column would remove it, at the price of a migration.
+
+## 79. Made for the iPhone (2026-12-22)
+
+Owner: "I used the iPhone almost all the time so the pc version is not
+important. I tried it now in iPhone and found it slow." Everything before this
+had been timed in a PC browser. So this round was measured in Safari's own engine
+(Playwright's WebKit at iPhone size, §9 of HANDOFF). It has no fast JavaScript
+compiler, so the numbers are for comparing, not a real phone's.
+
+**What was slow, largest first.**
+- The app was 92 files. WebKit needed 2.6 to 3.7 s to read and start them at
+  every opening. Packed into one (`dist/app.js`, by `scripts/stamp.mjs`) it needs
+  about half a second.
+- The first products waited for the app, then for the kept list, then for their
+  pictures. The list and the first three pictures are now fetched by a small
+  script in `index.html` while the app loads (`firstScreen.js`).
+- HungerStation hands out original pictures: 1.6 MB each, one 4227 pixels wide and
+  10 MB. Two searches loaded 14.4 MB of them, now 0.5 MB (`pictures.js`).
+- Cart and Search answered a tap after 2.3 and 1.3 s, because flyer covers were
+  being shrunk on the page at that moment. A worker does it now, one at a time.
+- Each search card carried two blurred buttons, 27 blurs for 12 cards, and every
+  grey placeholder was a moving gradient. None are left.
+- `:hover` looks stuck after a tap, two quick taps on "+" zoomed the page, three
+  fields zoomed it, and a pressed button showed nothing. All four are fixed.
+
+**Measured on the same PC, local copies, live version before / after:**
+
+| | before | after |
+|---|---|---|
+| opened again: first products with their pictures | 1.8-3.1 s | 0.8-1.5 s |
+| a new phone: the same | 5.7 s | 3.0 s |
+| tap on Cart | 2.3 s | 0.1 s |
+| tap on Search | 1.3 s | 0.1 s |
+| other taps, content on the screen | | 0.15-0.46 s |
+
+Also: the all-brands page measures before it changes anything (half the work) and
+comes back exactly as it was left; pictures are asked for two screens ahead; the
+product card asks the engine one question less.
+
+Not verified: a real iPhone. The database fix of §78 is still not deployed, so a
+list nobody has opened yet can wait 2-3 s, and longer while D1 refuses.
