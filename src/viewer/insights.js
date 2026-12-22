@@ -10,6 +10,7 @@ import { offerPackageSize, sizeLabel, unitPrice } from '../match.js';
 import { cleanOfferName } from '../brochure.js';
 import { priceStatus } from './priceStatus.js';
 import { t, tn } from '../i18n.js';
+import { sizeWords } from '../sizeChips.js';
 
 // The Price History query seed for an offer: its most name-like tokens
 // (sizes/numbers dropped), same recipe the similar-products strip uses.
@@ -48,7 +49,7 @@ export function offerSize(offer) {
   // contradict the unit price the engine sent.
   const each = offer.eachPrice || null;
   if (!sized) return { size: null, label: offer.sizeReading ? offerSizeLabel(offer) : '', unit: up, each };
-  return { size: sz, label: offer.sizeReading ? offerSizeLabel(offer) : offer.saleQuantity ? offer.size : sizeLabel(sz), unit: up, each };
+  return { size: sz, label: offer.sizeReading ? offerSizeLabel(offer) : sizeWords(offer.saleQuantity ? offer.size : sizeLabel(sz)), unit: up, each };
 }
 
 // The history variant that actually matches THIS product's size. Prices are
@@ -121,7 +122,7 @@ export function buildInsights({ offer, prices, storeLabel = (s) => s }) {
       delta,
       pct,
       atLowest: priced && delta <= 0.01,
-      label: variant ? variant.label || '' : '',
+      label: sizeWords(variant?.label),
     };
     if (history.atLowest) {
       lines.push({ icon: '🏆', tone: 'good', text: t('insights.lowestPrice') });

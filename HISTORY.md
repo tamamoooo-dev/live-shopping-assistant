@@ -8344,6 +8344,9 @@ card".
 sheet now opens by itself over the page (`productCard.js`), 20-40 ms after the
 tap in a warm app, with the flyer as a button; closing the flyer comes back to
 the card. An unpriced product leads with "See the price in the <store> flyer".
+A long brand name (Philadelphia) is set smaller in its box, never broken
+(`fitWords` in sheet.js), and sizes written by the engine say their units in
+Arabic (`sizeWords` in sizeChips.js: to show, never to compare).
 
 **Why Browse waited.** Not the network: the live log says `D1 DB is overloaded.
 Too many resources consumed within a 10 second window`. Asked calmly one after

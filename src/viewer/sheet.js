@@ -365,6 +365,16 @@ export function createSheet(host, ctx) {
     return { sold, size, values: [...new Set(values.filter(Boolean))] };
   }
 
+  // A long word ("Philadelphia") is set smaller, never broken in the middle.
+  function fitWords(box) {
+    box.style.cssText = '';
+    const words = document.createRange();
+    words.selectNodeContents(box);
+    const tooWide = () => words.getBoundingClientRect().width > box.clientWidth - 4;
+    for (let size = 12; size >= 8.5 && tooWide(); size -= 0.5) box.style.fontSize = `${size}px`;
+    if (tooWide()) box.style.overflowWrap = 'anywhere';
+  }
+
   // Answers arrive late: is this product still the one on the card?
   const shows = (offer) => Boolean(sheet) && stack.at(-1)?.offer === offer;
 
@@ -386,6 +396,7 @@ export function createSheet(host, ctx) {
       if (!slot || !text || slot.textContent) continue;
       slot.textContent = text;
       slot.title = text;
+      if (slot.parentElement.classList.contains('ps-facts')) fitWords(slot);
     }
     loadValueHistory(offer);
     return false;
@@ -513,19 +524,22 @@ export function createSheet(host, ctx) {
     setDetent(detent, { animate: false });
 
     // ▸ only when the one-line name is cut; it opens the whole name.
+    const facts = [...sheet.querySelectorAll('.ps-facts > span')];
     const titleRow = sheet.querySelector('.ps-title-row');
     const nameEl = titleRow.querySelector('.ps-name');
     const moreBtn = titleRow.querySelector('.ps-name-more');
     // Measured whenever the name's box settles (the sheet slides in, fonts
     // land, the window turns), not once: a single early check missed it.
-    const syncMore = () => {
-      if (!nameEl.isConnected || titleRow.classList.contains('is-open')) return;
+    const fit = () => {
+      if (!nameEl.isConnected) return;
+      facts.forEach(fitWords);
+      if (titleRow.classList.contains('is-open')) return;
       moreBtn.hidden = !(nameEl.scrollWidth > nameEl.clientWidth + 1);
     };
-    if (typeof ResizeObserver === 'function') new ResizeObserver(syncMore).observe(nameEl);
-    requestAnimationFrame(syncMore);
-    setTimeout(syncMore, 320);
-    document.fonts?.ready.then(syncMore);
+    if (typeof ResizeObserver === 'function') new ResizeObserver(fit).observe(nameEl);
+    requestAnimationFrame(fit);
+    setTimeout(fit, 320);
+    document.fonts?.ready.then(fit);
     moreBtn.addEventListener('click', () => {
       const open = !titleRow.classList.contains('is-open');
       titleRow.classList.toggle('is-open', open);

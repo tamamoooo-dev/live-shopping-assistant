@@ -2,7 +2,7 @@
 // search for milk answers with the 150 ml cups first, and the shopper came for
 // 2 litres. A view over the list, nothing more: no order changes.
 
-import { t, tn } from './i18n.js';
+import { getLang, t, tn } from './i18n.js';
 
 const SAME = 0.03; // 180 and 185 ml are one size (what match.js sizeContradicts allows)
 
@@ -50,6 +50,15 @@ export function sizeChoices(sizes, max = 8) {
     .sort((a, b) => b.count - a.count || a.amount - b.amount)
     .slice(0, max)
     .sort((a, b) => total.get(b.unit) - total.get(a.unit) || a.unit.localeCompare(b.unit) || a.amount - b.amount);
+}
+
+// A size as match.js or the engine writes it ("6 × 1.5 L"), in the reader's
+// words; anything else in it stays as it is. To show, never to compare.
+export function sizeWords(label) {
+  const text = String(label || '');
+  if (getLang() !== 'ar') return text;
+  return text.replace(/(\d+(?:\.\d+)?)\s*(ml|l|g|kg|pcs)(?![a-z])/gi, (all, count, unit) => (
+    unit.toLowerCase() === 'pcs' ? tn('size.pcs', Number(count)) : t(`size.${unit.toLowerCase()}`, { count })));
 }
 
 // "150 ml", "1.5 L", "30 pcs"

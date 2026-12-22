@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { sizeChoices, isOfSize, sizeText } from './sizeChips.js';
+import { sizeChoices, isOfSize, sizeText, sizeWords } from './sizeChips.js';
 import { parseSize } from './match.js';
 
 const sizes = (...names) => names.map((name) => parseSize(name, ''));
@@ -29,4 +29,8 @@ assert.deepEqual(labels(many, 3), ['3 kg', '4 kg', '5 kg']);
 
 // Nothing read, nothing offered.
 assert.deepEqual(sizeChoices([null, undefined, parseSize('Bread', '')]), []);
+
+// A written size stays as it is written in English (Arabic: sizeWords.test.mjs).
+for (const label of ['500 ml', '6 × 1.5 L', '30 pcs', '']) assert.equal(sizeWords(label), label);
+assert.equal(sizeWords(null), '');
 console.log('size chip tests passed');
