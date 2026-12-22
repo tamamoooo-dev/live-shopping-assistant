@@ -77,8 +77,8 @@
       "kind": "logo"
     },
     "aljazera": {
-      "file": "icons/stores/aljazera-reviewed.webp",
-      "kind": "logo",
+      "file": "icons/stores/aljazera.svg",
+      "kind": "reconstructed-logo",
       "source": "https://al-jazera.sa/wp-content/uploads/2022/04/aljazeera_logo_wide@4x.png"
     },
     "amazon": {
@@ -8806,8 +8806,8 @@
       "previousFile": "icons/brands/archive-indiangold.webp"
     },
     "archive-aljazera": {
-      "file": "icons/stores/aljazera-reviewed.webp",
-      "kind": "logo",
+      "file": "icons/stores/aljazera.svg",
+      "kind": "reconstructed-logo",
       "source": "https://al-jazera.sa/wp-content/uploads/2022/04/aljazeera_logo_wide@4x.png"
     }
   },

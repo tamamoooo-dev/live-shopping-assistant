@@ -10,8 +10,8 @@
 
 import { cartItems, setQty, removeFromCart, clearCart, togglePurchased, importItems, updateItem, CART_EVENT } from './cart.js';
 import { loadBrochures, loadBrochurePages, loadHotspots, assetUrl, storeLabel, storeColor } from './brochure.js';
-import { openBrochureViewer } from './viewer.js?v=20260924.2';
-import { cropFromPage } from './viewer/sheet.js?v=20260924.2';
+import { openBrochureViewer } from './viewer.js';
+import { cropFromPage } from './viewer/sheet.js';
 import { t, tn, getLang } from './i18n.js';
 import { shareLink } from './cartShare.js';
 import { cartLink, linkPayload, unpackList } from './cartLink.js';

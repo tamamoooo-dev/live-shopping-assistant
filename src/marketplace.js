@@ -22,7 +22,7 @@ import { storeIcon } from './storeIdentity.js';
 //     hidden count) — never a grid full of unrelated products (the "48 chairs
 //     from Amazon" failure mode).
 
-import { openBrochureViewer } from './viewer.js?v=20260924.2';
+import { openBrochureViewer } from './viewer.js';
 import { localLandingForOffer, storeLabel } from './brochure.js';
 import { unitPrice, eachPriceLabel, productFamily, productType, queryFamily, freshProduceIntent, isProcessedProduce, producePresence, normalizeText, parseSize, matchStage, offerMatchItem, queryTokens, stageBand } from './match.js';
 import { featuredScore, featuredContext, recordChoice, isPrimaryPriceTier } from './featured.js';
@@ -437,7 +437,7 @@ export function cardImage(src, alt) {
 
 // The store's logo, named by tooltip + accessible name; its name as text when
 // no logo is held or the image fails.
-function storeMark(id, label) {
+export function storeMark(id, label) {
   const mark = el('span', 'card-store');
   mark.title = label;
   const icon = storeIcon(id || label);
@@ -471,7 +471,7 @@ export function daysLeft(validTo) {
   return Math.round((end - today) / 86400000);
 }
 
-function daysTag(validTo) {
+export function daysTag(validTo) {
   const n = daysLeft(validTo);
   if (n == null) return null;
   const text = n < 0 ? t('market.ended')
@@ -488,7 +488,7 @@ function daysTag(validTo) {
 // brand, while an online store's brand field can hold its own slogan.
 const slugify = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
   .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-function brandMark(slug, brand, name, allowText = true) {
+export function brandMark(slug, brand, name, allowText = true) {
   const key = slug || slugify(brand);
   const asset = key ? BRAND_ASSETS[key] || BRAND_ASSETS[`archive-${key}`] : null;
   const label = brand || slug || '';
@@ -618,7 +618,7 @@ function cardPrice(price, oldPrice, currency = 'SAR') {
 // The last line: size / count first, then the unit and per-item prices. `each`
 // is the engine's per-item price (`offer.eachPrice`) — it renders wherever the
 // unit price renders, since the two answer different questions.
-function cardFoot({ size, up, each, sale, currency }) {
+export function cardFoot({ size, up, each, sale, currency }) {
   const what = [];
   const cost = [];
   if (size) what.push(size);
@@ -671,7 +671,7 @@ export function cardBody(spec) {
 
 // A flyer offer's size line (card + cart): a reading or a stored package,
 // never a sale's pack.
-function flyerSizeLabel(offer) {
+export function flyerSizeLabel(offer) {
   const showSize = offer.sizeReading || (offer.size && !offer.saleQuantity && Object.hasOwn(offer, 'packageContents'));
   return showSize ? offerSizeLabel(offer) : '';
 }

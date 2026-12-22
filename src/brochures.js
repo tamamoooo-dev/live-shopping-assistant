@@ -24,7 +24,7 @@ import {
   orderBrochures,
   daysLeft,
 } from './brochure.js';
-import { openBrochureViewer, brochureDateLabel } from './viewer.js?v=20260924.2';
+import { openBrochureViewer, brochureDateLabel } from './viewer.js';
 import { t, tn } from './i18n.js';
 import { storeIcon } from './storeIdentity.js';
 import { createMinimartsSection, minimartShopFromHash, renderMinimartShop } from './minimartsSection.js';

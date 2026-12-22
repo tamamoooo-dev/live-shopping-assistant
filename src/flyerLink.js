@@ -47,7 +47,7 @@ export async function openFlyerLink(href) {
   }
   // Loaded here, not imported above: the viewer's product card imports the
   // price alerts, which import this module.
-  const { openBrochureViewer } = await import('./viewer.js?v=20260924.2');
+  const { openBrochureViewer } = await import('./viewer.js');
   openBrochureViewer(landing.brochure, storeLabel(landing.brochure.store || offer.store), {
     targetPageId: landing.targetPageId,
     targetPageIndex: landing.targetPageIndex,

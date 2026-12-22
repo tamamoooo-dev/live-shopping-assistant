@@ -44,6 +44,11 @@ export function inCart(id) {
   return read().some((it) => it.id === id);
 }
 
+// id -> quantity, read once for a whole screen of cards.
+export function cartQuantities() {
+  return new Map(read().map((it) => [it.id, it.qty || 1]));
+}
+
 // item: { id, store, name, nameAr, size, price, oldPrice, currency, image,
 //         sourceUrl, brochureId, pageIndex, validTo }
 // (`size` is the label the card showed; older items and mini-mart items,

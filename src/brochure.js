@@ -18,6 +18,7 @@
 
 import { t } from './i18n.js';
 import { getProfile } from './profile.js';
+import { engineRead } from './engineRead.js';
 
 const ENGINE_BASE = 'https://brochure-engine.tamamoooo.workers.dev';
 
@@ -93,9 +94,14 @@ export function loadBrochures() {
           const key = `${b.store}:${b.region}`;
           (byStore[key] = byStore[key] || []).push(b);
         }
+        // An answer without flyers is a failed read: the next caller asks again.
+        if (!Object.keys(byStore).length) brochuresPromise = null;
         return byStore;
       })
-      .catch(() => ({}));
+      .catch(() => {
+        brochuresPromise = null;
+        return {};
+      });
   }
   return brochuresPromise;
 }
@@ -460,65 +466,42 @@ export async function localLandingForOffer(offer) {
 
 // --- Browse (the product-discovery pillar, BROWSE-DESIGN.md) -------------------
 // GET /browse — the market floor in one payload: canonical departments/aisles
-// with live-offer counts plus the Biggest Drops rail. Cached
-// for the page session (the substrate changes 3×/week; the engine edge-caches
-// it too). GET /browse/offers — the universal listing behind every Browse node.
-// Both best-effort like every engine read: null just means "Browse is resting".
-let browseSummaryPromise = null;
+// with live-offer counts plus the Biggest Drops rail (the substrate changes
+// 3×/week; the engine edge-caches it too). GET /browse/offers — the universal
+// listing behind every Browse node. Both go through engineRead.js: a busy
+// engine is asked again, a failure is never kept, and the last answer is shown
+// at once on the next visit while a newer one loads (`onFresh` tells the page).
+// Best-effort like every engine read: null just means "Browse is resting".
 // Cache-key bump for the 2026-08-07 brand-count dedupe. The Worker correctly
 // serves the new summary, but Cache API entries created by the previous Worker
 // version can survive a code deployment until their one-hour TTL expires.
 // Versioning this read makes the corrected counts visible immediately while
 // preserving the normal edge + session caching behaviour afterwards.
 const BROWSE_SUMMARY_CACHE_VERSION = '2026-10-23-price-size-binding-v1';
-const BROWSE_SUMMARY_STORAGE = `lsa.browse.summary.${BROWSE_SUMMARY_CACHE_VERSION}`;
-export function loadBrowseSummary() {
-  if (!browseSummaryPromise) {
-    try {
-      const cached = JSON.parse(sessionStorage.getItem(BROWSE_SUMMARY_STORAGE));
-      if (cached && Date.now() - cached.at < 120000 && Array.isArray(cached.data?.departments)) {
-        browseSummaryPromise = Promise.resolve(cached.data);
-        return browseSummaryPromise;
-      }
-    } catch { /* storage is optional */ }
-    browseSummaryPromise = fetch(
-      `${ENGINE_BASE}/browse?v=${encodeURIComponent(BROWSE_SUMMARY_CACHE_VERSION)}`,
-    )
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j) => (j && Array.isArray(j.departments) ? j : null))
-      .catch(() => null)
-      .then(data => {
-        if (!data) browseSummaryPromise = null; // a transient failure can retry
-        else try { sessionStorage.setItem(BROWSE_SUMMARY_STORAGE, JSON.stringify({at:Date.now(), data})); } catch {}
-        return data;
-      });
-  }
-  return browseSummaryPromise;
+export function loadBrowseSummary({ onFresh = null } = {}) {
+  return engineRead(`${ENGINE_BASE}/browse?v=${encodeURIComponent(BROWSE_SUMMARY_CACHE_VERSION)}`, {
+    valid: (j) => Array.isArray(j?.departments),
+    heldFor: 24 * 3600000, // counts and names only: yesterday's still read right
+    same: (a, b) => a.asOf === b.asOf,
+    onFresh,
+  });
 }
 
 // params: { dept?, aisle?, brand?, rail?, store?, sort?, limit?, offset? } —
 // canonical ids only (the engine owns the provider-category mapping).
 // ⚠️ `brand` MUST stay in the whitelist below: its omission was the Browse V1
 // bug where every brand page silently showed the GLOBAL listing (V1.1 audit).
-const browseOffersCache = new Map();
-export function browseOffers(params = {}) {
+const sameOffers = (a, b) => a.offers.length === b.offers.length
+  && a.offers.every((o, i) => o.id === b.offers[i].id && o.price === b.offers[i].price && o.oldPrice === b.offers[i].oldPrice);
+export function browseOffers(params = {}, { onFresh = null } = {}) {
   const qs = new URLSearchParams();
   for (const k of ['dept', 'aisle', 'brand', 'rail', 'store', 'sort', 'limit', 'offset']) {
     if (params[k] != null && params[k] !== '') qs.set(k, params[k]);
   }
   qs.set('v', BROWSE_SUMMARY_CACHE_VERSION);
-  const key = qs.toString();
-  if (!browseOffersCache.has(key)) {
-    if (browseOffersCache.size > 30) browseOffersCache.clear(); // tiny session cache
-    browseOffersCache.set(
-      key,
-      fetch(`${ENGINE_BASE}/browse/offers?${key}`)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((j) => (j && Array.isArray(j.offers) ? j : null))
-        .catch(() => null),
-    );
-  }
-  return browseOffersCache.get(key);
+  return engineRead(`${ENGINE_BASE}/browse/offers?${qs}`, {
+    valid: (j) => Array.isArray(j?.offers), same: sameOffers, onFresh,
+  });
 }
 
 // --- Price alerts (engine Price Alert v5, /price-alerts) ----------------------

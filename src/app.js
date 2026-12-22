@@ -15,16 +15,17 @@ import { storeIcon } from './storeIdentity.js';
 import { initKnowledgeSearch } from './knowledgeUI.js';
 import { rememberSearch } from './searchPreferences.js';
 import { loadBrochures, searchOffers, storeLabel } from './brochure.js';
-import { initBrochuresPage } from './brochures.js?v=20260924.2';
+import { initBrochuresPage } from './brochures.js';
 import { refreshMinimartsBadge } from './minimartsSection.js';
-import { initBrowsePage } from './browsePage.js?v=20260924.2';
+import { initBrowsePage } from './browsePage.js';
 import { flyerListing } from './compare.js';
-import { createMarketplace } from './marketplace.js?v=20260924.2';
+import { createMarketplace } from './marketplace.js';
 import { initAlertsPage, refreshAlertsBadge } from './priceAlerts.js';
-import { initCartPage } from './cartPage.js?v=20260924.2';
+import { initCartPage } from './cartPage.js';
 import { cartCount, CART_EVENT } from './cart.js';
 import { t, tn, applyI18n, initLangSwitch } from './i18n.js';
 import { initProfile } from './profile.js';
+import { arrive, settleAt } from './pageMemory.js';
 import { BROCHURES_SOURCE_ID, splitSearchSources } from './searchSources.js';
 import {
   ONLINE_STORES,
@@ -84,7 +85,10 @@ let activeSearchDeepLink = null;
 // Two routes, hash-based (works on GitHub Pages, deep-linkable, back-button
 // friendly): #/search and #/brochures. Both navs (top + bottom tab bar) are
 // plain links; this just toggles pages and active states.
+// Back returns to the place the shopper left (pageMemory.js); a new visit
+// starts at the top.
 function route() {
+  const back = arrive();
   const hash = location.hash || '';
   const name = hash.startsWith('#/browse')
     ? 'browse'
@@ -116,11 +120,12 @@ function route() {
     if (active) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
-  window.scrollTo(0, 0);
-  if (name === 'browse') initBrowsePage(); // re-renders per sub-route hash
+  if (!back) window.scrollTo(0, 0);
+  if (name === 'browse') initBrowsePage(back); // re-renders per sub-route hash
   if (name === 'brochures') initBrochuresPage(); // idempotent, lazy first render
   if (name === 'alerts') initAlertsPage(true); // fresh state on every visit
   if (name === 'cart') initCartPage(); // local data, re-rendered per visit
+  if (back) settleAt(back.y);
   if (name !== 'search') {
     activeSearchDeepLink = null;
   } else {
@@ -217,6 +222,7 @@ window.addEventListener('supersearch:search-store', (e) => {
   if (id && STORE_BY_ID[id]) selectOnlyStore(id);
   location.hash = '#/search';
   route(); // apply immediately (hashchange also fires; route is idempotent)
+  window.scrollTo(0, 0);
   input.focus();
 });
 
@@ -227,6 +233,7 @@ window.addEventListener('supersearch:search-query', (e) => {
   if (!q) return;
   location.hash = '#/search';
   route();
+  window.scrollTo(0, 0);
   input.value = q;
   runSearch(q);
 });

@@ -13,7 +13,7 @@
 import { addToCart, cartItems, CART_EVENT } from './cart.js';
 import { QUICK_DEPARTMENTS, QUICK_ITEMS } from './quickAddCatalog.js';
 import { queryBrochureKnowledge } from './knowledgeClient.js';
-import { knowledgeText } from './brochureKnowledge.js?v=20261023.search2';
+import { knowledgeText } from './brochureKnowledge.js';
 import { t, getLang } from './i18n.js';
 import { iconNode } from './quickIcons.js';
 

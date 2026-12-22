@@ -29,7 +29,7 @@ import { BROWSER_CHECK_STORES, BROWSER_FRESH_MS, ENGINE_BLIND_STORES, checkWatch
 import { flyerLinkOffer, openFlyerLink } from './flyerLink.js';
 import { QUICK_ITEMS } from './quickAddCatalog.js';
 import { iconNode } from './quickIcons.js';
-import { knowledgeText } from './brochureKnowledge.js?v=20261023.search2';
+import { knowledgeText } from './brochureKnowledge.js';
 
 const isAr = () => getLang() === 'ar';
 const dirOf = () => (isAr() ? 'rtl' : 'ltr');

@@ -1,4 +1,4 @@
-import { createBrochureKnowledge } from './brochureKnowledge.js?v=20261023.search2';
+import { createBrochureKnowledge } from './brochureKnowledge.js';
 
 let indexPromise;
 let suggestionPromise;

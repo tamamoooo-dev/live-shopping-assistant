@@ -25,7 +25,7 @@ import {
 import { createPageCanvas } from './canvas.js';
 import { createSpotLayer, spotForOffer } from './hotspots.js';
 import { createNav } from './nav.js';
-import { createSheet } from './sheet.js?v=20260924.2';
+import { createSheet } from './sheet.js';
 import { priceStatus } from './priceStatus.js';
 import { createZoomMode, buildSequence, startIndexFor } from './zoomMode.js';
 import { rememberPosition, recallPosition } from './state.js';
