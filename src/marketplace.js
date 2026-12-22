@@ -22,8 +22,8 @@ import { storeIcon } from './storeIdentity.js';
 //     hidden count) — never a grid full of unrelated products (the "48 chairs
 //     from Amazon" failure mode).
 
-import { openBrochureViewer } from './viewer.js';
-import { localLandingForOffer, storeLabel } from './brochure.js';
+import { openProductCard } from './productCard.js';
+import { storeLabel } from './brochure.js';
 import { unitPrice, eachPriceLabel, productFamily, productType, queryFamily, freshProduceIntent, isProcessedProduce, producePresence, normalizeText, parseSize, matchStage, offerMatchItem, queryTokens, stageBand } from './match.js';
 import { featuredScore, featuredContext, recordChoice, isPrimaryPriceTier } from './featured.js';
 import { bestValueFirst, misreadUnits } from './bestValue.js';
@@ -797,33 +797,15 @@ function flyerCard(listing, up) {
   card.appendChild(cardImage(offer.imageUrl, displayName));
   card.appendChild(flyerCardBody(offer, displayName, { brand: listing.brand, up }));
 
-  card.addEventListener('click', () => openFlyerOffer(offer));
+  card.addEventListener('click', () => openProductCard(offer));
   card.addEventListener('keydown', (e) => {
     if (e.target !== card) return;
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      openFlyerOffer(offer);
+      openProductCard(offer);
     }
   });
   return card;
-}
-
-// The ONE "open a flyer offer" behaviour (search grid + Browse share it).
-// Open only a verified LOCAL offer landing. D4D's sourceUrl is provenance for
-// ingestion and explicit verification tooling; it is never a storefront
-// navigation fallback. Requiring a page-level resolution also prevents the old
-// "some brochure from this store, page 1" substitution.
-export async function openFlyerOffer(offer) {
-  const landing = await localLandingForOffer(offer).catch(() => null);
-  if (landing) {
-    openBrochureViewer(landing.brochure, storeLabel(offer.store), {
-      targetPageId: landing.targetPageId,
-      targetPageIndex: landing.targetPageIndex,
-      targetOfferId: landing.targetOfferId,
-    });
-    return true;
-  }
-  return false;
 }
 
 // --- the factory -----------------------------------------------------------------

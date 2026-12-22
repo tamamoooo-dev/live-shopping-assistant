@@ -263,6 +263,14 @@ function recordingHandlers(log) {
       rect.y >= vis.fy0 - 0.001 && rect.y + rect.h <= vis.fy1 + 0.001,
   );
   ok('centerOnRect zooms in but stays clamped', ct.z > 1 && ct.z <= 2.2);
+  // Bars above and below: the product lies between them, at the head of its
+  // page and at its foot.
+  for (const y of [0.02, 0.88]) {
+    const c = centerOnRect({ x: 0.4, y, w: 0.2, h: 0.1 }, fit.w, fit.h, 400, 700, { insetTop: 70, insetBottom: 130 });
+    const top = c.ty + y * fit.h * c.z;
+    const bottom = c.ty + (y + 0.1) * fit.h * c.z;
+    ok(`a product at ${y} of its page is clear of the bars`, top >= 70 - 0.01 && bottom <= 570.01);
+  }
   console.log('transform math ✅');
 }
 

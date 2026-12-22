@@ -1,6 +1,6 @@
 // engineRead.test.mjs — run: node src/engineRead.test.mjs
 import assert from 'node:assert/strict';
-import { engineRead, _setEngineIo } from './engineRead.js';
+import { engineRead, engineHeld, engineOnce, engineAnew, engineIdleFor, _setEngineIo } from './engineRead.js';
 
 const URL_A = 'https://engine.test/browse/offers?a=1';
 const HOUR = 3600000;
@@ -46,7 +46,7 @@ const list = (...ids) => ({ offers: ids });
 {
   const w = world([500]);
   assert.equal(await engineRead(URL_A, { valid }), null);
-  assert.equal(w.asked, 4, 'three more tries, then it gives up');
+  assert.equal(w.asked, 5, 'four more tries, then it gives up');
   w.answers = [list('y')];
   assert.deepEqual(await engineRead(URL_A, { valid }), list('y'), 'the next visit asks again');
 }
@@ -133,6 +133,104 @@ const list = (...ids) => ({ offers: ids });
   restart(w);
   w.clock += 80 * HOUR;
   assert.equal(await engineRead(URL_A, { valid }), null, 'but never days-old prices');
+}
+// Read ahead: without insisting, and kept for the visit it was for.
+{
+  const w = world([list('ahead')]);
+  assert.equal(await engineHeld(URL_A), null);
+  assert.deepEqual(await engineOnce(URL_A, { valid }), list('ahead'));
+  await settle();
+  restart(w);
+  w.clock += 20 * HOUR;
+  assert.deepEqual(await engineHeld(URL_A), list('ahead'), 'held since yesterday');
+  w.clock += 5 * HOUR;
+  assert.equal(await engineHeld(URL_A), null, 'too old to leave it at that');
+  assert.equal(w.asked, 1, 'looking at what is held asks for nothing');
+  w.answers = [500];
+  assert.equal(await engineOnce(URL_A, { valid }), null);
+  assert.equal(w.asked, 2, 'a busy engine is left alone');
+  assert.deepEqual(await engineRead(URL_A, { valid, heldFor: 72 * HOUR }), list('ahead'), 'what was held stays');
+  await settle(); // the newer one asked for behind it gives up
+}
+// A shopper who opens what is being read ahead makes it insist.
+{
+  const w = world([500, 500, list('wanted')]);
+  const { fetch } = w.parts;
+  let open;
+  const gate = new Promise((go) => { open = go; });
+  w.parts.fetch = async (url) => { await gate; return fetch(url); };
+  _setEngineIo(w.parts);
+  const ahead = engineOnce(URL_A, { valid });
+  const opened = engineRead(URL_A, { valid });
+  await settle();
+  open();
+  assert.deepEqual(await opened, list('wanted'));
+  assert.deepEqual(await ahead, list('wanted'));
+  assert.equal(w.asked, 3);
+}
+// Opened in the very moment the reading ahead gives up: never handed its nothing.
+for (let steps = 0; steps < 40; steps += 1) {
+  world([500, list('wanted')]);
+  engineOnce(URL_A, { valid });
+  for (let i = 0; i < steps; i += 1) await null;
+  assert.deepEqual(await engineRead(URL_A, { valid }), list('wanted'), `after ${steps} steps`);
+}
+// A list the shopper has left is not asked for when its turn comes, nor again
+// when it failed; for one they came back to, all goes on.
+{
+  const w = world([list('here')]);
+  const { fetch } = w.parts;
+  const open = [];
+  const order = [];
+  w.parts.fetch = async (url) => {
+    order.push(url.slice(-1));
+    await new Promise((go) => open.push(go));
+    return fetch(url);
+  };
+  _setEngineIo(w.parts);
+  const gone = new Set();
+  const read = (n) => engineRead(`https://engine.test/${n}`, { valid, wanted: () => !gone.has(n) });
+  const [one, , left, here] = ['1', '2', '3', '4'].map(read);
+  await settle();
+  for (const n of ['1', '2', '3']) gone.add(n);
+  for (let i = 0; i < 10; i += 1) { open.shift()?.(); await settle(); }
+  assert.deepEqual(order, ['1', '2', '4']);
+  assert.deepEqual(await one, list('here'), 'one already under way is still used');
+  assert.equal(await left, null);
+  assert.deepEqual(await here, list('here'));
+}
+{
+  const w = world([500, 500, 500, list('back')]);
+  let there = true;
+  w.parts.wait = async (ms) => { w.waited.push(ms); there = false; };
+  _setEngineIo(w.parts);
+  assert.equal(await engineRead(URL_A, { valid, wanted: () => there }), null);
+  assert.equal(w.asked, 1, 'left during the first pause');
+  there = true;
+  w.parts.wait = async () => {};
+  _setEngineIo(w.parts);
+  assert.deepEqual(await engineRead(URL_A, { valid, wanted: () => there }), list('back'));
+}
+// How long the engine has been left alone.
+{
+  const w = world([list('a')]);
+  await engineRead(URL_A, { valid });
+  w.clock += 7000;
+  assert.equal(engineIdleFor(), 7000);
+  w.parts.fetch = () => new Promise(() => {});
+  _setEngineIo(w.parts);
+  engineRead('https://engine.test/slow', { valid });
+  await settle();
+  assert.equal(engineIdleFor(), 0, 'and not at all while it is being asked');
+}
+// Asked whatever is held.
+{
+  const w = world([list('old')]);
+  await engineRead(URL_A, { valid });
+  w.answers = [list('new')];
+  assert.deepEqual(await engineRead(URL_A, { valid }), list('old'));
+  assert.deepEqual(await engineAnew(URL_A, { valid }), list('new'));
+  assert.deepEqual(await engineRead(URL_A, { valid }), list('new'));
 }
 // Storage that is blocked changes nothing but the head start.
 {

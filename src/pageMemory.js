@@ -4,8 +4,9 @@
 // remembers how far down the page was and whatever the page noted, such as how
 // many cards a list had drawn. A new visit starts at the top, as before.
 //
-// The flyer viewer pushes entries of its own without changing the address
-// (viewer/index.js), so closing it never comes through here.
+// What lies over a page (a product card, the flyer viewer) has entries of its
+// own without changing the address (layers.js), so closing it never comes
+// through here.
 
 const SAVED = 'lsa.spots.v1';
 const MAX = 60;

@@ -1,9 +1,9 @@
 import { saleCompact, sizeOptionsPresentation } from '../salePresentation.js';
-// viewer/sheet.js — the product bottom sheet: the viewer's central shopping
-// panel. Opens on a hotspot tap at HALF height, drags between three detents
-// (peek / half / full) with velocity snapping, hands scrolling to the body at
-// full height, and dismisses on a downward fling — the native bottom-sheet
-// contract.
+// viewer/sheet.js — the product card. In the flyer viewer it opens on a hotspot
+// tap at HALF height, drags between three detents (peek / half / full) with
+// velocity snapping, hands scrolling to the body at full height, and dismisses
+// on a downward fling — the native bottom-sheet contract. Over Search and Browse
+// (productCard.js) it opens whole, and the flyer is a button in it.
 //
 // Content (all from existing systems — the sheet is presentation only):
 //   hero crop (self-hosted, cropFromPage) · bilingual name · price/was/−%
@@ -23,6 +23,8 @@ import { t, tn, getLang, dayText } from '../i18n.js';
 import { discountMarkHtml } from '../discountStatus.js';
 import { sameProductRows, valueOf, lineQuery } from './sameProduct.js';
 import { valueHistory } from './valueHistory.js';
+import { toast } from '../toast.js';
+import { openLayer } from '../layers.js';
 
 /* --- self-hosted product crop --------------------------------------------------- */
 // Hero + cart thumbnails are cropped FROM THE STORED PAGE IMAGE (engine /asset,
@@ -75,7 +77,7 @@ const esc = (s) =>
 // "2.10 each". Never computed here, only formatted.
 const vnum = (v) => {
   const n = Number(v);
-  return (n >= 100 ? String(Math.round(n)) : n < 0.1 ? n.toFixed(3) : n.toFixed(2)).replace(/.00$/, '');
+  return (n >= 100 ? String(Math.round(n)) : n < 0.1 ? n.toFixed(3) : n.toFixed(2)).replace(/\.00$/, '');
 };
 const valueText = (v) => (!v ? ''
   : v.unit === 'kg' ? t('market.valueKg', { value: vnum(v.value) })
@@ -83,18 +85,32 @@ const valueText = (v) => (!v ? ''
       : t('market.valueEach', { value: vnum(v.value) }));
 const perUnit = (v) => t(v && v.unit === 'kg' ? 'sheet.perKg' : v && v.unit === 'l' ? 'sheet.perL' : 'sheet.perPiece');
 const fmtNum = (n) => (Number.isInteger(n) ? String(n) : Number(n).toFixed(2));
+// "+29%" keeps its sign in front inside an Arabic sentence.
+const signed = (pct) => `\u2066${pct > 0 ? '+' : ''}${pct}%\u2069`;
 
 const PEEK_PX = 330; // enough for hero + price + actions, one-handed
 const DISMISS_V = 0.55; // px/ms downward fling that closes from any detent
 
-// createSheet(host, ctx) — ctx: { brochure, currentSourceIndex(), onOpen(),
-// onClose() }. host is the viewer overlay.
+const FLYER_ICON = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3.5h9.5L19 8v12.5H5z"/><path d="M14.5 3.5V8H19"/><path d="M8.5 12.5h7M8.5 16h4.5"/></svg>';
+const NEXT_ICON = '<svg class="ps-flyer-next" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
+
+// createSheet(host, ctx) — host is what the card lies in. ctx:
+//   brochure, currentSourceIndex()   the flyer around it, in the viewer only
+//   stops           the heights it rests at, ['full'] outside the viewer
+//   openFlyer(offer) -> whether that product's flyer could be opened
+//   openSearch(q)   the full comparison in Search
+//   onClose()
+// Each product opened from another one, and the enlarged picture, is a layer of
+// its own (layers.js): Back returns to the product before it, then closes the card.
 export function createSheet(host, ctx) {
+  const stops = ctx.stops || ['full', 'half', 'peek'];
+  let layer = null; // the card's own
+  const steps = []; // one for each product opened from another
   let sheet = null;
   let scrim = null;
   let body = null;
   let detent = 'half'; // 'peek' | 'half' | 'full'
-  const stack = []; // { offer, spot?, pageSrc?, cropUrl?, cartThumb? }
+  const stack = []; // { offer, spot?, pageSrc?, cropUrl?, cartThumb?, scrolled? }
 
   const H = () => sheet ? sheet.getBoundingClientRect().height : 0;
   const visibleFor = (d) =>
@@ -117,9 +133,20 @@ export function createSheet(host, ctx) {
 
   function open(entry, { push = true, detent: startDetent = 'half' } = {}) {
     if (entry && !entry.offer) entry = { offer: entry };
-    if (push) stack.push(entry);
     const first = !sheet;
+    if (push) {
+      if (!first) {
+        stack.at(-1).scrolled = body.scrollTop;
+        steps.push(openLayer((all) => {
+          steps.pop();
+          stack.pop();
+          if (!all) open(stack.at(-1), { push: false });
+        }, host));
+      }
+      stack.push(entry);
+    }
     if (first) {
+      layer = openLayer(takeDown, host);
       scrim = document.createElement('div');
       scrim.className = 'ps-scrim';
       scrim.addEventListener('click', close);
@@ -127,6 +154,7 @@ export function createSheet(host, ctx) {
       sheet = document.createElement('div');
       sheet.className = 'ps-sheet ps-sheet-v2';
       sheet.setAttribute('role', 'dialog');
+      sheet.setAttribute('aria-modal', 'true');
       sheet.setAttribute('aria-label', t('sheet.dialogLabel'));
       host.appendChild(sheet);
       wireDrag(sheet);
@@ -136,8 +164,7 @@ export function createSheet(host, ctx) {
       // Enter from off-screen to the requested detent.
       sheet.style.transition = 'none';
       sheet.style.transform = `translateY(${H()}px)`;
-      requestAnimationFrame(() => sheet && setDetent(startDetent));
-      ctx.onOpen && ctx.onOpen();
+      requestAnimationFrame(() => sheet && setDetent(stops.includes(startDetent) ? startDetent : stops[0]));
     }
     const closeBtn = sheet.querySelector('.ps-close');
     if (closeBtn) closeBtn.focus({ preventScroll: true });
@@ -145,8 +172,13 @@ export function createSheet(host, ctx) {
 
   /* --- image lightbox (floats above the card, over the brochure) ------------- */
   let lightbox = null;
+  let lightboxLayer = null;
   function openLightbox(src, alt) {
     if (lightbox) return closeLightbox(); // second tap on the image restores it
+    lightboxLayer = openLayer(() => {
+      lightbox.remove();
+      lightbox = null;
+    });
     lightbox = document.createElement('div');
     lightbox.className = 'ps-lightbox';
     lightbox.innerHTML = `<img class="ps-lightbox-img" src="${esc(src)}" alt="${esc(alt || '')}">`;
@@ -154,14 +186,14 @@ export function createSheet(host, ctx) {
     host.appendChild(lightbox);
   }
   function closeLightbox() {
-    if (!lightbox) return;
-    lightbox.remove();
-    lightbox = null;
+    if (lightbox) lightboxLayer.leave();
   }
 
   function close() {
-    closeLightbox();
-    if (!sheet) return;
+    if (sheet) layer.leave();
+  }
+
+  function takeDown() {
     const el = sheet;
     const sc = scrim;
     sheet = null;
@@ -251,10 +283,10 @@ export function createSheet(host, ctx) {
       // Project the release with a dash of velocity, then snap.
       const projected = currentOffset(el) + vy * 160;
       const h = H();
-      if (vy > DISMISS_V || h - projected < PEEK_PX * 0.55) return close();
-      let best = 'half';
+      if (vy > DISMISS_V || (stops.length > 1 ? h - projected < PEEK_PX * 0.55 : projected > h * 0.3)) return close();
+      let best = stops[0];
       let bestDist = Infinity;
-      for (const d of ['full', 'half', 'peek']) {
+      for (const d of stops) {
         const dist = Math.abs(offsetFor(d) - projected);
         if (dist < bestDist) {
           bestDist = dist;
@@ -300,6 +332,72 @@ export function createSheet(host, ctx) {
     return m ? parseFloat(m[1]) : 0;
   };
 
+  /* --- what the card says about how it is sold ------------------------------------- */
+  // The slots that hang on the engine's reading of size and value.
+  function factsOf(offer) {
+    const { label: sizeText, unit, each } = offerSize(offer);
+    // Unit price then per-item price, the same order and the same pairing the
+    // search cards use — "how good is this" before "what does one cost".
+    const sale = offer.saleQuantity;
+    const ar = getLang() === 'ar';
+    const basisUnit = offer.priceBasis?.unit || null;
+    const multi = sale?.count > 1;
+    const sold = multi ? saleCompact(sale, '')[0]
+      : basisUnit === 'kg' ? t('market.soldPerKg') : basisUnit === 'l' ? t('market.soldPerL')
+        : basisUnit === 'piece' ? t('market.soldPerPiece')
+          // The engine's "bought whole" flag on a single package (the flyer's
+          // "PC حبة"). The container word itself (jar, box, bag) is not in the
+          // offer data, so it is never guessed from the name or category.
+          : offer.sellingMode === 'discrete' && (offer.packageContents?.pack ?? 1) === 1 ? t('market.soldPerPiece') : '';
+    const size = multi
+      ? String((ar ? sale.packageSizeAr : sale.packageSizeEn) || sale.packageSize || '').trim()
+      : basisUnit && !/[\d٠-٩۰-۹]/u.test(sizeText || '') ? '' : sizeText || '';
+    const values = [];
+    if (multi && sale.packagePrice != null) {
+      values.push(ar ? saleCompact(sale, vnum(sale.packagePrice))[1] : t('market.valueEach', { value: vnum(sale.packagePrice) }));
+    }
+    if (Number(each?.value) > 0 && !(multi && each.pack === sale.count)) values.push(t('market.valueEach', { value: vnum(each.value) }));
+    if (unit) {
+      const v = vnum(unit.value);
+      values.push(unit.unit === 'kg' ? t('market.valueKg', { value: v }) : unit.unit === 'L' ? t('market.valueL', { value: v })
+        : unit.unit === 'pc' ? t('market.valueEach', { value: v }) : '');
+    }
+    return { sold, size, values: [...new Set(values.filter(Boolean))] };
+  }
+
+  // Answers arrive late: is this product still the one on the card?
+  const shows = (offer) => Boolean(sheet) && stack.at(-1)?.offer === offer;
+
+  // The comparison's own answer holds this very offer. A Browse list leaves out
+  // what the value is read from, so it is taken from there; a price that has
+  // arrived meanwhile redraws the card. -> whether it did
+  function completeFacts(offer, offers) {
+    const full = offers.find((o) => o.id === offer.id);
+    if (full && priceStatus(offer) !== 'priced' && priceStatus(full) === 'priced') {
+      stack.at(-1).offer = full;
+      render(stack.at(-1));
+      return true;
+    }
+    if (offer.unitPrice || !full?.unitPrice) return false;
+    for (const key of ['unitPrice', 'priceBasis', 'sellingMode', 'category', 'brandSlug']) offer[key] = full[key] ?? offer[key];
+    const { sold, values } = factsOf(offer);
+    for (const [cls, text] of [['.ps-fact-sold', sold], ['.ps-value', values[0]]]) {
+      const slot = sheet.querySelector(cls);
+      if (!slot || !text || slot.textContent) continue;
+      slot.textContent = text;
+      slot.title = text;
+    }
+    loadValueHistory(offer);
+    return false;
+  }
+
+  // Where the product is printed: in the flyer around the card, or in its own.
+  const inThisFlyer = ({ offer, spot }) => Boolean(ctx.brochure
+    && (spot || !offer.brochureId || offer.brochureId === ctx.brochure.id));
+  const printedIn = (entry) => (inThisFlyer(entry)
+    ? { brochureId: ctx.brochure.id, pageIndex: ctx.currentSourceIndex() }
+    : { brochureId: entry.offer.brochureId || null, pageIndex: Number.isInteger(entry.offer.pageIndex) ? entry.offer.pageIndex : null });
+
   /* --- rendering -------------------------------------------------------------------- */
   function render(entry) {
     closeLightbox(); // a stale enlarged image must not linger over a new card
@@ -324,10 +422,6 @@ export function createSheet(host, ctx) {
     const name = sn.en;
     const nameAr = sn.ar;
     const title = name || nameAr || sn.brand || sn.fallback || t('sheet.product');
-    const { label: sizeText, unit, each } = offerSize(offer);
-    // Unit price then per-item price, the same order and the same pairing the
-    // search cards use — "how good is this" before "what does one cost".
-    const sale = offer.saleQuantity;
     // The owner's three-line card (2026-11-20). Line 1: brand (left) · how it
     // is sold (middle) · size (right). Line 2: the name in the app's language,
     // one line, ▸ when cut. Line 3: price (left) · discount (middle) · value
@@ -336,37 +430,11 @@ export function createSheet(host, ctx) {
     const ar = getLang() === 'ar';
     const shownName = (ar ? nameAr || name : name || nameAr) || sn.brand || sn.fallback || t('sheet.product');
     const brandText = (ar ? offer.brandNameAr || offer.brandNameEn : offer.brandNameEn || offer.brandNameAr) || sn.brand || '';
-    const basisUnit = offer.priceBasis?.unit || null;
-    const multi = sale?.count > 1;
-    const soldText = multi ? saleCompact(sale, '')[0]
-      : basisUnit === 'kg' ? t('market.soldPerKg') : basisUnit === 'l' ? t('market.soldPerL')
-        : basisUnit === 'piece' ? t('market.soldPerPiece')
-          // The engine's "bought whole" flag on a single package (the flyer's
-          // "PC حبة"). The container word itself (jar, box, bag) is not in the
-          // offer data, so it is never guessed from the name or category.
-          : offer.sellingMode === 'discrete' && (offer.packageContents?.pack ?? 1) === 1 ? t('market.soldPerPiece') : '';
-    const sizeSlot = multi
-      ? String((ar ? sale.packageSizeAr : sale.packageSizeEn) || sale.packageSize || '').trim()
-      : basisUnit && !/[\d٠-٩۰-۹]/u.test(sizeText || '') ? '' : sizeText || '';
-    const vnum = (v) => {
-      const n = Number(v);
-      return (n >= 100 ? String(Math.round(n)) : n < 0.1 ? n.toFixed(3) : n.toFixed(2)).replace(/\.00$/, '');
-    };
-    const values = [];
-    if (multi && sale.packagePrice != null) {
-      values.push(ar ? saleCompact(sale, vnum(sale.packagePrice))[1] : t('market.valueEach', { value: vnum(sale.packagePrice) }));
-    }
-    if (Number(each?.value) > 0 && !(multi && each.pack === sale.count)) values.push(t('market.valueEach', { value: vnum(each.value) }));
-    if (unit) {
-      const v = vnum(unit.value);
-      values.push(unit.unit === 'kg' ? t('market.valueKg', { value: v }) : unit.unit === 'L' ? t('market.valueL', { value: v })
-        : unit.unit === 'pc' ? t('market.valueEach', { value: v }) : '');
-    }
-    const valueList = [...new Set(values.filter(Boolean))];
+    const { sold: soldText, size: sizeSlot, values: valueList } = factsOf(offer);
     // What no longer has a slot: the review warning and per-size unit prices.
     const notes = [
       offer.quantityReviewRequired ? t('market.saleReview') : '',
-      ...sizeOptionsPresentation(offer.sizeOptions, value=>`${fmt(value)} SAR`),
+      ...sizeOptionsPresentation(offer.sizeOptions, fmtMoney),
     ].filter(Boolean).join(' · ');
     const slot = (cls, text) => `<span class="${cls}" dir="auto"${text ? ` title="${esc(text)}"` : ''}>${esc(text || '')}</span>`;
 
@@ -376,7 +444,7 @@ export function createSheet(host, ctx) {
         <button type="button" class="ps-back" ${stack.length > 1 ? '' : 'hidden'} aria-label="${esc(t('sheet.back'))}">‹</button>
         <span class="ps-store" style="--chip:${storeColor(offer.store)}">${esc(storeLabel(offer.store))}</span>
         ${until ? `<span class="ps-until${ended ? ' is-ended' : ''}">${esc(until)}</span>` : ''}
-        <button type="button" class="ps-close" aria-label="${esc(t('sheet.close'))}">✕</button>
+        <button type="button" class="ps-close" aria-label="${esc(t(ctx.brochure ? 'sheet.close' : 'sheet.closeCard'))}">✕</button>
       </header>
       <div class="ps-body">
         <div class="ps-hero">
@@ -419,6 +487,8 @@ export function createSheet(host, ctx) {
             <span>${esc(t('sheet.similarBtn'))}</span>
           </button>
         </div>
+        ${ctx.openFlyer && !inThisFlyer(entry) ? `<button type="button" class="ps-flyer${priced ? '' : ' is-first'}">${FLYER_ICON}<span class="ps-flyer-text" dir="auto">${
+          esc(t(priced ? 'sheet.openFlyer' : 'sheet.openFlyerForPrice', { store: storeLabel(offer.store) }))}</span>${NEXT_ICON}</button>` : ''}
         <div class="ps-insights" hidden></div>
         <div class="ps-vhist" hidden>
           <h4 class="ps-vhist-title"></h4>
@@ -432,6 +502,7 @@ export function createSheet(host, ctx) {
           <h4>${esc(t('sheet.availableElsewhere'))}</h4>
           <div class="ps-compare-body"></div>
         </div>
+        ${ctx.brochure ? '' : '<div class="ps-wait" aria-hidden="true"><i class="sk"></i><i class="sk"></i><i class="sk"></i></div>'}
         <p class="ps-note">${esc(t('sheet.note'))}</p>
         <div class="ps-related" hidden>
           <h4>${esc(t('sheet.similar'))}</h4>
@@ -461,6 +532,15 @@ export function createSheet(host, ctx) {
       moreBtn.setAttribute('aria-expanded', String(open));
     });
 
+    // A picture that is gone leaves the plain tile, not a broken one.
+    sheet.querySelector('.ps-img')?.addEventListener('error', (e) => {
+      const none = document.createElement('div');
+      none.className = 'ps-noimg';
+      none.setAttribute('aria-hidden', 'true');
+      none.textContent = '🛒';
+      e.target.replaceWith(none);
+    }, { once: true });
+
     // Self-hosted hero swap (cached per entry).
     if (entry.spot && entry.pageSrc) {
       const box = sheet.querySelector('.ps-imgbox');
@@ -475,14 +555,19 @@ export function createSheet(host, ctx) {
 
     sheet.querySelector('.ps-close').addEventListener('click', close);
     const backBtn = sheet.querySelector('.ps-back');
-    if (backBtn && !backBtn.hidden) {
-      backBtn.addEventListener('click', () => {
-        stack.pop();
-        const prev = stack[stack.length - 1];
-        if (prev) open(prev, { push: false });
-        else close();
-      });
-    }
+    backBtn.addEventListener('click', () => steps.at(-1)?.leave());
+
+    /* The flyer — nothing of it is loaded before this tap. */
+    const flyerBtn = sheet.querySelector('.ps-flyer');
+    flyerBtn?.addEventListener('click', async () => {
+      if (flyerBtn.classList.contains('is-busy')) return;
+      flyerBtn.classList.add('is-busy');
+      flyerBtn.setAttribute('aria-busy', 'true');
+      const opened = await ctx.openFlyer(offer);
+      flyerBtn.classList.remove('is-busy');
+      flyerBtn.removeAttribute('aria-busy');
+      if (!opened) toast(t('deal.noFlyer'));
+    });
 
     /* Add to list — a priced offer only: the list totals real prices. */
     const addBtn = sheet.querySelector('.ps-add');
@@ -508,8 +593,7 @@ export function createSheet(host, ctx) {
           ? { src: entry.pageSrc, x: entry.spot.x, y: entry.spot.y, w: entry.spot.w, h: entry.spot.h }
           : null,
         sourceUrl: offer.sourceUrl,
-        brochureId: ctx.brochure.id,
-        pageIndex: ctx.currentSourceIndex(),
+        ...printedIn(entry),
         validTo: offer.validTo,
       });
       addBtn.classList.add('is-added');
@@ -525,11 +609,12 @@ export function createSheet(host, ctx) {
     /* Watch — the engine's Price Monitoring, via the existing dialog. */
     const seed = historyQuery(offer);
     sheet.querySelector('.ps-watch').addEventListener('click', () => {
-      const localBrochureLink =
-        `#/brochures?brochure=${encodeURIComponent(ctx.brochure.id)}` +
-        `&page=${encodeURIComponent(ctx.currentSourceIndex())}` +
-        `&offer=${encodeURIComponent(offer.offerId || offer.id)}`;
-      openFlyerWatch(offer, title, { link: localBrochureLink, image: offer.imageUrl || entry.cropUrl || null });
+      const { brochureId, pageIndex } = printedIn(entry);
+      const link = brochureId && pageIndex != null
+        ? `#/brochures?brochure=${encodeURIComponent(brochureId)}&page=${encodeURIComponent(pageIndex)}`
+          + `&offer=${encodeURIComponent(offer.offerId || offer.id)}`
+        : null;
+      openFlyerWatch(offer, title, { ...(link ? { link } : {}), image: offer.imageUrl || entry.cropUrl || null });
     });
 
     /* Similar — scroll to the strip (opens full height so it's visible). */
@@ -539,10 +624,15 @@ export function createSheet(host, ctx) {
       setTimeout(() => rel && !rel.hidden && rel.scrollIntoView({ behavior: 'smooth', block: 'start' }), 280);
     });
 
-    loadIntelligence(offer, seed);
-    loadCompare(offer, seed);
-    loadValueHistory(offer);
-    loadRelated(offer);
+    const here = body;
+    Promise.allSettled([loadIntelligence(offer, seed), loadCompare(offer, seed), loadValueHistory(offer), loadRelated(offer)])
+      .then(() => {
+        if (!here.isConnected) return;
+        here.querySelector('.ps-wait')?.remove();
+        // Back from a product further down: where the shopper was.
+        if (entry.scrolled && !here.scrollTop) here.scrollTop = entry.scrolled;
+        entry.scrolled = 0;
+      });
   }
 
   /* --- lowest value recorded: the exact product, any size (valueHistory.js) ------ */
@@ -554,7 +644,7 @@ export function createSheet(host, ctx) {
     const q = lineQuery(offer);
     if (!q) return;
     const doc = await valueLinesForQuery(q);
-    if (!sheet || !doc) return;
+    if (!doc || !shows(offer)) return;
     const vh = valueHistory(offer, doc.offers);
     const box = sheet.querySelector('.ps-vhist');
     const bodyEl = sheet.querySelector('.ps-vhist-body');
@@ -568,15 +658,15 @@ export function createSheet(host, ctx) {
       return bits.filter(Boolean).map((b) => `<bdi>${esc(b)}</bdi>`).join(' · ');
     };
     const row = (label, p, withStore) => `
-      <div class="ps-h-row"><span>${esc(label)}</span><b class="ps-vh-val"><span dir="auto">${esc(valueText(p))}</span><small>${detail(p, withStore)}</small></b></div>`;
+      <div class="ps-h-row"><span dir="auto">${esc(label)}</span><b class="ps-vh-val"><span dir="auto">${esc(valueText(p))}</span><small>${detail(p, withStore)}</small></b></div>`;
     const pct = Math.round(((vh.mine.value - vh.anywhere.value) / vh.anywhere.value) * 100);
     const badge = !vh.anywhere.line || pct < 1
-      ? `<span class="ps-h-badge is-good">${esc(t('sheet.lowestValueBadge'))}</span>`
-      : `<span class="ps-h-badge">${esc(t('sheet.vsLow', { pct: `+${pct}%` }))}</span>`;
+      ? `<span class="ps-h-badge is-good" dir="auto">${esc(t('sheet.lowestValueBadge'))}</span>`
+      : `<span class="ps-h-badge" dir="auto">${esc(t('sheet.vsLow', { pct: signed(pct) }))}</span>`;
     sheet.querySelector('.ps-vhist-title').textContent = t('sheet.lowestValueTitle', { per: perUnit(vh.mine) });
     bodyEl.innerHTML = `${row(t('sheet.lowestHere', { store: storeLabel(offer.store) }), vh.here, false)}${
       row(t('sheet.lowestAnywhere'), vh.anywhere, true)}
-      <div class="ps-h-row"><span>${esc(t('sheet.thisOffer'))}</span><b><span dir="auto">${esc(valueText(vh.mine))}</span> ${badge}</b></div>
+      <div class="ps-h-row"><span dir="auto">${esc(t('sheet.thisOffer'))}</span><b><span dir="auto">${esc(valueText(vh.mine))}</span> ${badge}</b></div>
       <p class="ps-vh-note">${esc(t('sheet.lowestValueNote', { n: vh.count + 1, date: dayText(vh.since) }))}</p>`;
     box.hidden = false;
   }
@@ -590,7 +680,7 @@ export function createSheet(host, ctx) {
   async function loadCompare(offer, seed) {
     if (!seed || !sheet) return;
     const data = await searchOffers(seed, 50);
-    if (!sheet) return;
+    if (!shows(offer) || completeFacts(offer, (data && data.offers) || [])) return;
     const box = sheet.querySelector('.ps-compare');
     const bodyEl = sheet.querySelector('.ps-compare-body');
     if (!box || !bodyEl) return;
@@ -674,7 +764,7 @@ export function createSheet(host, ctx) {
   async function loadIntelligence(offer, seed) {
     if (!seed || !sheet) return;
     const prices = await pricesForQuery(seed).catch(() => null);
-    if (!sheet) return;
+    if (!shows(offer)) return;
     const { lines, history } = buildInsights({ offer, prices, storeLabel });
     const box = sheet.querySelector('.ps-insights');
     if (box && lines.length) {
@@ -698,20 +788,19 @@ export function createSheet(host, ctx) {
         history.trend === 'down' ? 'sheet.trendDown' : history.trend === 'up' ? 'sheet.trendUp' : 'sheet.trendSteady',
       );
       const weeksCount = history.weeks || prices.weeks || 0;
-      const pctStr = history.pct > 0 ? `+${history.pct}%` : `${history.pct}%`;
       const vs = history.atLowest
-        ? `<span class="ps-h-badge is-good">${esc(t('sheet.atHistoricalLow'))}</span>`
-        : `<span class="ps-h-badge">${esc(t('sheet.vsLow', { pct: pctStr }))}</span>`;
+        ? `<span class="ps-h-badge is-good" dir="auto">${esc(t('sheet.atHistoricalLow'))}</span>`
+        : `<span class="ps-h-badge" dir="auto">${esc(t('sheet.vsLow', { pct: signed(history.pct) }))}</span>`;
       // "This offer" positions the offer's own price; an unpriced one has none.
       const thisOffer = priceStatus(offer) === 'priced'
         ? `
-        <div class="ps-h-row"><span>${esc(t('sheet.thisOffer'))}</span><b>${esc(fmtMoney(offer.price))} ${vs}</b></div>`
+        <div class="ps-h-row"><span dir="auto">${esc(t('sheet.thisOffer'))}</span><b><bdi>${esc(fmtMoney(offer.price))}</bdi> ${vs}</b></div>`
         : '';
       histBody.innerHTML = `
-        <div class="ps-h-row"><span>${esc(t('sheet.lowestRecorded'))}${history.label ? ` <small dir="auto">(${esc(history.label)})</small>` : ''}</span><b>${esc(fmtMoney(history.lowest.price))}${
-          history.lowest.store ? ` <small>${esc(t('sheet.atStore', { store: storeLabel(history.lowest.store) }))}</small>` : ''
+        <div class="ps-h-row"><span dir="auto">${esc(t('sheet.lowestRecorded'))}${history.label ? ` <small dir="auto">(${esc(history.label)})</small>` : ''}</span><b><bdi>${esc(fmtMoney(history.lowest.price))}</bdi>${
+          history.lowest.store ? ` <small dir="auto">${esc(t('sheet.atStore', { store: storeLabel(history.lowest.store) }))}</small>` : ''
         }</b></div>${thisOffer}
-        <div class="ps-h-row"><span>${esc(t('sheet.recordedOver'))}</span><b>${esc(tn('sheet.weeks', weeksCount))} <small class="ps-h-trend">${trendGlyph} ${esc(trendWord)}</small></b></div>`;
+        <div class="ps-h-row"><span dir="auto">${esc(t('sheet.recordedOver'))}</span><b><bdi>${esc(tn('sheet.weeks', weeksCount))}</bdi> <small class="ps-h-trend" dir="auto">${trendGlyph} ${esc(trendWord)}</small></b></div>`;
       hist.hidden = false;
     }
   }
@@ -721,7 +810,7 @@ export function createSheet(host, ctx) {
     const seed = historyQuery(offer);
     if (!seed || !sheet) return;
     const data = await searchOffers(seed, 12);
-    if (!sheet) return;
+    if (!shows(offer)) return;
     const box = sheet.querySelector('.ps-related');
     const strip = sheet.querySelector('.ps-rel-strip');
     if (!box || !strip) return;
@@ -760,7 +849,7 @@ export function createSheet(host, ctx) {
         card.innerHTML = `
           ${discountMarkHtml(o)}
           ${o.imageUrl ? `<img src="${esc(o.imageUrl)}" alt="" loading="lazy">` : '<div class="ps-rel-noimg" aria-hidden="true">🛒</div>'}
-          <span class="ps-rel-price">${o.price} <small>${esc(o.currency || 'SAR')}</small></span>
+          <span class="ps-rel-price">${o.price} <small>${esc(o.currency && o.currency !== 'SAR' ? o.currency : t('deal.sar'))}</small></span>
           <span class="ps-rel-store" style="--chip:${storeColor(o.store)}">${esc(storeLabel(o.store))}</span>
           <span class="ps-rel-name" dir="auto">${esc(cleanOfferName(o.name) || cleanOfferName(o.nameAr) || '')}</span>`;
         card.addEventListener('click', () => open({ offer: o }));

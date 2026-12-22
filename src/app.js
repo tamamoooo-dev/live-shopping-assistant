@@ -23,6 +23,7 @@ import { initProfile } from './profile.js';
 import { arrive, settleAt, spotKey, samePlace } from './pageMemory.js';
 import { initToTop } from './toTop.js';
 import { startAppShell } from './appShell.js';
+import { readBrowseAhead } from './readAhead.js';
 
 /* --- the router ---------------------------------------------------------------------- */
 
@@ -131,7 +132,8 @@ if (pageOf(location.hash) === 'search') search.ready();
 // What nobody waits for comes after the page's own lists: the engine answers
 // only a few questions at a time.
 setTimeout(() => {
-  loadBrochures(); // an offer's card opens its flyer from this list
+  loadBrochures(); // a product's card finds its flyer in this list
+  readBrowseAhead(); // so that Browse opens at once
   refreshAlertsBadge(); // unseen price alerts -> badge on the Alerts tab
   refreshMinimartsBadge(); // new mini mart offers -> badge on the Brochures tab
 }, 1500);

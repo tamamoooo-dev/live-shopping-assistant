@@ -3,14 +3,18 @@
 // (where the department row is shown) the biggest ones of the one picked.
 
 import { el } from './marketplace.js';
-import { createFeed, spotlight } from './deals.js';
-import { dealCard, dealSkeletons } from './dealCard.js';
+import { loadPool, spotlight } from './deals.js';
+import { cardShelf, dealSkeletons } from './dealCard.js';
 import { RAIL, scopeSources, loader } from './dealListing.js';
+import { knownDeals } from './knownDeals.js';
+import { cartQuantities } from './cart.js';
+import { place } from './place.js';
 import { departmentRow, myStores } from './browseTools.js';
 import { noteSpot } from './pageMemory.js';
 import { t } from './i18n.js';
 
 const STRIP = 12; // cards
+const FIRST = 4; // placeholders, or known deals and placeholders, while it is read
 
 //   page          { live(), back }
 //   departments   whether to show the department row
@@ -27,21 +31,48 @@ export function dealSpot(page, { departments = true } = {}) {
   const strip = el('div', 'deal-strip');
   let dept = departments ? page.back?.dept || '' : '';
   let turn = 0;
+  const shelf = cardShelf();
+  const more = el('a', 'deal-strip-all');
+  more.append(el('span', 'deal-strip-sign', '%'), el('span', null, t('deal.seeAll')));
+
+  function draw(picks, stores) {
+    sub.textContent = [
+      t('deal.heroSub', { percent: Math.round(picks[0].percent) }),
+      stores.length ? t(stores.length === 1 ? 'deal.atStores.one' : 'deal.atStores.other', { count: stores.length }) : '',
+    ].filter(Boolean).join(' · ');
+    const held = cartQuantities();
+    shelf.anew();
+    place(strip, [...picks.map((deal) => shelf.card(deal, held)), more]);
+  }
+  const waiting = () => strip.querySelectorAll('.is-skeleton');
 
   async function fill({ quiet = false, anew = false } = {}) {
     const mine = ++turn;
-    const href = `#/browse/rail/${RAIL}${dept ? `/${dept}` : ''}`;
-    all.href = href;
-    if (!quiet) strip.replaceChildren(dealSkeletons(4));
+    more.href = `#/browse/rail/${RAIL}${dept ? `/${dept}` : ''}`;
+    all.href = more.href;
     const stores = myStores();
-    const feed = createFeed({
-      load: loader(() => { if (page.live() && mine === turn && strip.scrollLeft < 40) fill({ quiet: true }); }),
+    let early = quiet; // cards are up that stand in for the list
+    if (!quiet) {
+      // A department just picked: what is known to be its best comes at once.
+      const known = dept ? knownDeals({ dept, stores }, { discountedOnly: true }).slice(0, STRIP) : [];
+      early = known.length > 0;
+      if (early) draw(known, stores);
+      else strip.replaceChildren();
+      strip.insertBefore(dealSkeletons(Math.max(0, FIRST - known.length)), more.parentNode === strip ? more : null);
+      if (anew) strip.scrollLeft = 0;
+    }
+    const here = () => mine === turn && page.live();
+    const { deals, failed } = await loadPool({
+      load: loader(here, () => { if (here() && strip.scrollLeft < 40) fill({ quiet: true }); }),
       sources: scopeSources({ dept, stores }),
-      discountedOnly: true,
+      pages: 1, // the first of each list is plenty for one strip
     });
-    const { deals, failed } = await feed.next(dept ? 24 : 100);
-    if (!page.live() || mine !== turn) return;
+    if (!here()) return;
     const picks = dept ? deals.slice(0, STRIP) : spotlight(deals, STRIP);
+    if (failed && early && !picks.length) {
+      for (const card of waiting()) card.remove();
+      return;
+    }
     if (!picks.length) {
       const note = el('div', 'browse-empty', t(failed ? 'browse.unavailable' : stores.length ? 'stores.none' : 'browse.empty'));
       if (failed) {
@@ -53,15 +84,7 @@ export function dealSpot(page, { departments = true } = {}) {
       strip.replaceChildren(note);
       return;
     }
-    sub.textContent = [
-      t('deal.heroSub', { percent: Math.round(picks[0].percent) }),
-      stores.length ? t(stores.length === 1 ? 'deal.atStores.one' : 'deal.atStores.other', { count: stores.length }) : '',
-    ].filter(Boolean).join(' · ');
-    const more = el('a', 'deal-strip-all');
-    more.href = href;
-    more.append(el('span', 'deal-strip-sign', '%'), el('span', null, t('deal.seeAll')));
-    strip.replaceChildren(...picks.map((deal) => dealCard(deal)), more);
-    if (anew) strip.scrollLeft = 0;
+    draw(picks, stores);
   }
 
   section.appendChild(head);

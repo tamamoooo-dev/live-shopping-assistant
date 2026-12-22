@@ -8,11 +8,13 @@
 //     opts.targetPageId     aggregator page id to open on (marketplace cards)
 //     opts.targetPageIndex  source page index to open on (cart items)
 //     opts.targetOfferId    offer to land on: page + fly-to + pulse + sheet
+//     opts.card             false: land on the offer without opening its sheet
+//   openFlyerOffer(offer, opts)   the offer's own flyer, opened at the offer
 //   brochureDateLabel(b)
 //
 // Native-feel contract: the system BACK gesture closes the top layer (grid →
 // sheet → viewer) instead of leaving the app — each layer is one history
-// entry (layerHistory below). Reading position (page + zoom) persists per
+// entry (layers.js). Reading position (page + zoom) persists per
 // brochure for the session, so reopening lands where the user left.
 
 import {
@@ -20,8 +22,11 @@ import {
   isPdfBrochure,
   pdfAssetUrl,
   loadHotspots,
+  localLandingForOffer,
+  storeLabel,
   cleanOfferName,
 } from '../brochure.js';
+import { openLayer, leaveAll } from '../layers.js';
 import { createPageCanvas } from './canvas.js';
 import { createSpotLayer, spotForOffer } from './hotspots.js';
 import { createNav } from './nav.js';
@@ -44,48 +49,23 @@ export function brochureDateLabel(b) {
   return from || to || b.edition || '';
 }
 
-// --- system-back integration -----------------------------------------------------
-// One history entry per open layer. UI closes go THROUGH history.back() so the
-// entry count always matches the layer count; popstate closes the top layer.
-function createLayerHistory(onEmpty) {
-  const layers = []; // close functions, bottom -> top
-  let closingAll = false;
-  const onPop = () => {
-    const top = layers.pop();
-    if (top) top();
-    if (!layers.length) {
-      window.removeEventListener('popstate', onPop);
-      if (!closingAll) onEmpty && onEmpty();
-    }
-  };
-  return {
-    push(close) {
-      if (!layers.length) window.addEventListener('popstate', onPop);
-      layers.push(close);
-      history.pushState({ vv: layers.length }, '');
-    },
-    // Close the top layer via the back stack (keeps history balanced).
-    back() {
-      if (layers.length) history.back();
-    },
-    // Close everything (the ✕ button): unwind every entry in one go. Going back
-    // takes a moment; whoever moves on to another screen waits for the answer,
-    // or the step back would undo that move.
-    closeAll() {
-      if (!layers.length) return Promise.resolve();
-      closingAll = true;
-      window.removeEventListener('popstate', onPop);
-      const depth = layers.length;
-      while (layers.length) layers.pop()();
-      const back = new Promise((done) => {
-        window.addEventListener('popstate', done, { once: true });
-        setTimeout(done, 700);
-      });
-      history.go(-depth);
-      return back;
-    },
-    depth: () => layers.length,
-  };
+// Opens a flyer offer where it is printed. Only a verified page the app holds:
+// D4D's sourceUrl is provenance for ingestion and checking tools, never a way in,
+// and another flyer of the same store is never a stand-in (the old "page 1" bug).
+// `ready` runs when the page is found, before the viewer opens; false from it
+// calls the opening off (the shopper went back meanwhile).
+// -> false when the app does not hold that page
+export async function openFlyerOffer(offer, { ready = null, ...opts } = {}) {
+  const landing = await localLandingForOffer(offer).catch(() => null);
+  if (!landing) return false;
+  if ((await ready?.()) === false) return true;
+  openBrochureViewer(landing.brochure, storeLabel(offer.store), {
+    ...opts,
+    targetPageId: landing.targetPageId,
+    targetPageIndex: landing.targetPageIndex,
+    targetOfferId: landing.targetOfferId,
+  });
+  return true;
 }
 
 export function openBrochureViewer(b, storeName, opts = {}) {
@@ -141,14 +121,13 @@ export function openBrochureViewer(b, storeName, opts = {}) {
   let nav = null;
   let sheet = null;
   let zoom = null; // the Zoom reading layer, when on
+  let zoomLayer = null;
   let hotspots = null; // { spotsByIndex, offers, note }
   let pageIndices = []; // per rendered page: its source index
   let pageSrcs = [];
   const spotLayers = new Map(); // rendered page i -> layer
   let hinted = false;
   const cleanups = [];
-
-  const hist = createLayerHistory();
 
   const destroy = () => {
     viewerOpen = false;
@@ -163,13 +142,14 @@ export function openBrochureViewer(b, storeName, opts = {}) {
       canvas.destroy();
     }
     nav && nav.destroy();
-    document.body.style.overflow = '';
     overlay.remove();
     if (restoreFocus && typeof restoreFocus.focus === 'function') restoreFocus.focus();
   };
 
-  hist.push(destroy); // the viewer itself is the bottom history layer
-  closeBtn.addEventListener('click', () => hist.closeAll());
+  // Back and Escape close what is on top: the product card, Zoom, the viewer.
+  const viewerLayer = openLayer(destroy, overlay);
+  const closeAll = () => viewerLayer.leave();
+  closeBtn.addEventListener('click', closeAll);
 
   // A link to the page on screen (flyerLink.js opens it).
   $$('.vv-share').addEventListener('click', async () => {
@@ -185,38 +165,15 @@ export function openBrochureViewer(b, storeName, opts = {}) {
   });
 
   /* --- keyboard ----------------------------------------------------------------- */
-  function trapTab(e) {
-    const focusables = [...overlay.querySelectorAll('button, a[href], [tabindex="0"]')].filter(
-      (el) => !el.disabled && !el.hidden && el.offsetParent !== null,
-    );
-    if (!focusables.length) return;
-    const first = focusables[0];
-    const last = focusables[focusables.length - 1];
-    if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault();
-      first.focus();
-    }
-  }
   function onKey(e) {
-    if (e.key === 'Escape') {
-      // A native <dialog> (e.g. the watch-price dialog) owns Escape — it
-      // closes itself; peeling a viewer layer too would double-close.
-      if (document.querySelector('dialog[open]')) return;
-      hist.back(); // peel the top layer, like system back
-    }
-    else if (e.key === 'Tab') trapTab(e);
-    else if (!canvas) return;
+    if (!canvas || document.querySelector('dialog[open]')) return;
     // In Zoom the arrows step through PRODUCTS, not pages — that is the unit
     // the user is reading.
-    else if (e.key === 'ArrowLeft') (zoom ? zoom.prev() : canvas.goTo(canvas.index() - 1));
+    if (e.key === 'ArrowLeft') (zoom ? zoom.prev() : canvas.goTo(canvas.index() - 1));
     else if (e.key === 'ArrowRight') (zoom ? zoom.next() : canvas.goTo(canvas.index() + 1));
     else if (e.key === '+' || e.key === '=') zoomIn.click();
     else if (e.key === '-' || e.key === '_') zoomOut.click();
   }
-  document.body.style.overflow = 'hidden';
   document.addEventListener('keydown', onKey, true);
   document.body.appendChild(overlay);
   closeBtn.focus();
@@ -285,9 +242,7 @@ export function openBrochureViewer(b, storeName, opts = {}) {
 
   function openSheet(entry, opts = {}) {
     if (!sheet) return;
-    const wasOpen = sheet.isOpen();
     sheet.open(entry, { detent: opts.detent || 'half' });
-    if (!wasOpen) hist.push(() => sheet.close());
     if (entry.offer && priceStatus(entry.offer) !== 'priced') recheckPrices();
   }
 
@@ -368,14 +323,14 @@ export function openBrochureViewer(b, storeName, opts = {}) {
       // something else jolts it. Let the event finish first.
       onExitRequest: () => {
         if (navigator.vibrate) navigator.vibrate(12);
-        setTimeout(() => hist.back(), 0);
+        setTimeout(() => zoomLayer.leave(), 0);
       },
     });
     if (!zoom) return;
     overlay.classList.add('is-zoom');
     zoomBtn.setAttribute('aria-pressed', 'true');
     setChrome(true); // the way out must always be visible
-    hist.push(closeZoom);
+    zoomLayer = openLayer(closeZoom, overlay);
   }
 
   // Clear the state BEFORE tearing the layer down: if destroy() ever throws,
@@ -397,7 +352,7 @@ export function openBrochureViewer(b, storeName, opts = {}) {
 
   // Toggling OFF goes through the back stack so the history depth keeps
   // matching the layer count (the same contract the sheet and grid follow).
-  zoomBtn.addEventListener('click', () => (zoom ? hist.back() : openZoom()));
+  zoomBtn.addEventListener('click', () => (zoom ? zoomLayer.leave() : openZoom()));
 
   /* --- data ------------------------------------------------------------------------ */
   loadBrochurePages(b).then((data) => {
@@ -433,25 +388,18 @@ export function openBrochureViewer(b, storeName, opts = {}) {
     bottom.append(nav.strip);
     overlay.insertBefore(nav.indicator, bottom);
 
-    // The sheet controller (its own history layer via onOpen/onClose).
-    let sheetLayerLive = false;
     sheet = createSheet(overlay, {
       brochure: b,
       currentSourceIndex: () => pageIndices[canvas ? canvas.index() : 0],
-      onOpen: () => {
-        sheetLayerLive = true;
-      },
-      onClose: () => {
-        if (sheetLayerLive) {
-          sheetLayerLive = false;
-          stage.focus({ preventScroll: true });
-        }
-      },
-      // "Full comparison in Search": close the whole viewer stack, then hand
+      onClose: () => stage.focus({ preventScroll: true }),
+      // Another store's product, met in the comparison: its flyer takes the
+      // place of this one.
+      openFlyer: (offer) => openFlyerOffer(offer, { ready: closeAll }),
+      // "Full comparison in Search": close everything over the page, then hand
       // the query to the search page (app.js listens) — the entire
       // marketplace + summary machinery runs, nothing re-implemented here.
       openSearch: async (q) => {
-        await hist.closeAll();
+        await leaveAll();
         window.dispatchEvent(new CustomEvent('supersearch:search-query', { detail: { query: q } }));
       },
     });
@@ -539,7 +487,7 @@ export function openBrochureViewer(b, storeName, opts = {}) {
         if (dy > 150 || vy > 0.65) {
           overlay.style.transform = 'translateY(100%)';
           overlay.style.opacity = '0';
-          setTimeout(() => hist.closeAll(), 180);
+          setTimeout(closeAll, 180);
         } else {
           overlay.style.transform = '';
           overlay.style.opacity = '';
@@ -598,8 +546,16 @@ export function openBrochureViewer(b, storeName, opts = {}) {
       if (!viewerOpen) return clearInterval(tick);
       if (!layer && tries < 25) return;
       clearInterval(tick);
-      canvas.centerOn(found.spot, { ms: 460, insetBottom: SHEET_PEEK });
+      // Between the bars, or above the card that is about to open.
+      const covered = ['.vv-bottom', '.vv-indicator']
+        .map((bar) => stage.getBoundingClientRect().bottom - ($$(bar)?.getBoundingClientRect().top ?? Infinity));
+      canvas.centerOn(found.spot, {
+        ms: 460,
+        insetTop: $$('.vv-head').offsetHeight,
+        insetBottom: opts.card === false ? Math.max(0, ...covered) + 8 : SHEET_PEEK,
+      });
       layer && layer.pulse(found.spot.offerId);
+      if (opts.card === false) return; // the shopper comes from the product's card
       const offer = hotspots.offers[found.spot.offerId];
       setTimeout(() => {
         if (!viewerOpen || !offer) return;

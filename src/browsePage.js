@@ -17,8 +17,8 @@
 // list instead of walking through every filter tried.
 //
 // Every engine read is best-effort: an unreachable engine shows a calm message
-// with a way to try again. Flyer prices are machine-read, so every card opens
-// the flyer it came from.
+// with a way to try again. Flyer prices are machine-read, so every card leads,
+// by its details, to the flyer it came from.
 
 import { loadBrowseSummary } from './brochure.js';
 import { createMemory, adaptiveSearch } from './core.js';
@@ -29,6 +29,8 @@ import { riyals } from './dealCard.js';
 import { dealSpot } from './dealSpot.js';
 import { createDealList, poolSource } from './dealList.js';
 import { RAIL, AHEAD, scopeSources, loader, pooled, emptyList, freshPrices, toolsRow, toListTop, listing } from './dealListing.js';
+import { knownDeals } from './knownDeals.js';
+import { browseOpened } from './readAhead.js';
 import {
   DEPARTMENTS, DEPT_BY_ID, nodeName, backButton, choiceRow, departmentRow, storePicker, myStores, sortBar, viewToggle, savedView,
 } from './browseTools.js';
@@ -71,6 +73,7 @@ export function initBrowsePage(back = null) {
   renderToken = token;
   const page = { token, back, live: () => renderToken === token };
   const route = parseHash();
+  browseOpened();
   host.replaceChildren();
   if (route.view === 'deals') renderDeals(host, route, page);
   else if (route.view === 'brands') renderBrandsIndex(host, page, route, setAddress);
@@ -189,13 +192,15 @@ function renderDeals(host, route, page) {
   function reload({ count = 0, quiet = false } = {}) {
     const mine = ++turn;
     const here = () => mine === turn && page.live();
-    const sources = scopeSources({ dept: state.dept, stores: myStores() });
+    const stores = myStores();
+    const sources = scopeSources({ dept: state.dept, stores });
     note.textContent = t('deal.source');
     if (state.sort === 'percent') {
-      const load = loader(freshPrices(page, (keep) => {
+      const load = loader(here, freshPrices(page, (keep) => {
         if (here()) reload({ count: keep ? Math.max(count, list.shown) : 0, quiet: true });
       }));
-      list.show(createFeed({ load, sources, discountedOnly: true, ahead: AHEAD }), { count, quiet });
+      const head = quiet ? [] : knownDeals({ dept: state.dept, stores }, { discountedOnly: true });
+      list.show(createFeed({ load, sources, discountedOnly: true, ahead: AHEAD }), { count, quiet, head });
       return;
     }
     // The engine cannot sort these by riyals saved or by price: gather the
@@ -204,7 +209,7 @@ function renderDeals(host, route, page) {
     list.show(pooled(() => new Promise((answer) => {
       let early = false;
       loadPool({
-        load: loader(),
+        load: loader(here),
         sources,
         onFirst: (deals) => {
           if (!here()) return;
@@ -258,7 +263,7 @@ function renderDepartment(host, route, page) {
   };
   paintHead(null);
 
-  const body = listing(host, page, { scope: () => (state.aisle ? { aisle: state.aisle } : { dept: state.dept }) });
+  const body = listing(host, page, { scope: () => ({ dept: state.dept, aisle: state.aisle }) });
   body.reload({ count: page.back?.shown || 0 });
 
   loadBrowseSummary().then((summary) => {

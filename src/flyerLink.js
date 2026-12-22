@@ -5,7 +5,7 @@
 // read those links: Open landed on the list of flyers, and the owner had to find
 // the product again (2026-12-08). Now the in-app flyer viewer opens on that
 // page, flies to the offer, pulses it and shows its card, as a tap on a flyer
-// offer in Search does (marketplace.js openFlyerOffer).
+// offer in Search does (viewer/index.js openFlyerOffer).
 
 import { brochureForOffer, localLandingForOffer, storeLabel } from './brochure.js';
 

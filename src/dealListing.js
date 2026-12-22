@@ -3,6 +3,7 @@
 // say when there is nothing, and what to do when newer prices arrive.
 
 import { browseOffers } from './brochure.js';
+import { knownDeals } from './knownDeals.js';
 import { el } from './marketplace.js';
 import { createFeed, offerHas } from './deals.js';
 import { createDealList, poolSource } from './dealList.js';
@@ -22,9 +23,10 @@ export function scopeSources({ dept = '', aisle = '', brand = '', stores = [], o
   return stores.length ? stores.map((store) => ({ ...where, store })) : [where];
 }
 
-// The engine's pages, telling the page when a kept first page turned out old.
-export const loader = (onFresh = null) => (params) =>
-  browseOffers(params, { onFresh: params.offset ? null : onFresh });
+// The engine's pages, while the shopper is still there, telling the page when a
+// kept first page turned out old.
+export const loader = (wanted, onFresh = null) => (params) =>
+  browseOffers(params, { wanted, onFresh: params.offset ? null : onFresh });
 
 // Deals that take a moment to gather, as a list source. `start()` gives them,
 // or null when nothing could be read (then "Try again" starts it once more).
@@ -119,8 +121,9 @@ export function listing(host, page, { scope, auto = true, onFamilies = null, typ
   let turn = 0;
   function reload({ count = 0, quiet = false } = {}) {
     const mine = ++turn;
-    const read = loader(freshPrices(page, (keep) => {
-      if (mine === turn) reload({ count: keep ? Math.max(count, list.shown) : 0, quiet: true });
+    const here = () => mine === turn && page.live();
+    const read = loader(here, freshPrices(page, (keep) => {
+      if (here()) reload({ count: keep ? Math.max(count, list.shown) : 0, quiet: true });
     }));
     const load = async (params) => {
       const data = await read(params);
@@ -128,13 +131,14 @@ export function listing(host, page, { scope, auto = true, onFamilies = null, typ
       return data;
     };
     const text = typed();
+    const stores = myStores();
     list.show(createFeed({
       load,
       sort: state.order,
       ahead: text ? 0 : AHEAD,
       keep: text ? (offer) => offerHas(offer, text) : null,
-      sources: scopeSources({ ...scope(), stores: myStores(), order: state.order }),
-    }), { count, quiet });
+      sources: scopeSources({ ...scope(), stores, order: state.order }),
+    }), { count, quiet, head: quiet || text || state.order !== 'discount' ? [] : knownDeals({ ...scope(), stores }) });
   }
   return { reload, top };
 }

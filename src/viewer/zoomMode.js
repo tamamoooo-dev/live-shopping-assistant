@@ -23,6 +23,7 @@
 
 import { attachGestures } from './gestures.js';
 import { paneFit } from './transform.js';
+import { sizeOf } from './measure.js';
 import { discountMark } from '../discountStatus.js';
 
 const PER_SCREEN = 1;
@@ -94,7 +95,7 @@ export function createZoomMode(host, opts = {}) {
 
   /* --- layout ------------------------------------------------------------------ */
   const measure = () => {
-    hostW = Math.max(1, el.clientWidth);
+    hostW = sizeOf(el).w;
   };
 
   function layoutPane(p) {

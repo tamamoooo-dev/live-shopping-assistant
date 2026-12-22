@@ -180,6 +180,9 @@ const ENGINE_ORDER = {
   discount: (a, b) => dealPercent(b) - dealPercent(a) || a.price - b.price,
   price: (a, b) => a.price - b.price,
 };
+export const bestFirst = (offers) => mergeDeals(offers.slice().sort(ENGINE_ORDER.discount));
+
+export const PAGE = 120; // offers asked for at a time
 
 // Pages from the engine -> deals, in order.
 //   load(params)     one page: { offers } or null when it could not be read
@@ -192,7 +195,7 @@ const ENGINE_ORDER = {
 // The engine reads `step` rows at an offset and then drops repeats, so a page
 // can be short without being the last: only an empty page ends a list.
 export function createFeed({
-  load, sources, sort = 'discount', step = 120, ahead = 0, discountedOnly = false, keep = null, today = localToday(),
+  load, sources, sort = 'discount', step = PAGE, ahead = 0, discountedOnly = false, keep = null, today = localToday(),
 }) {
   const lanes = sources.map((params) => ({ params, offset: 0, queue: [], done: false, failed: false, reading: null }));
   const book = createDealBook();
@@ -274,7 +277,7 @@ export function createFeed({
 // pages (all of a small department, the top of a big list) and sort those.
 // `onFirst(deals)` hands over what the first pages hold, so the shopper sees an
 // answer while the rest is read.
-export async function loadPool({ load, sources, pages = 5, step = 120, today = localToday(), onFirst = null }) {
+export async function loadPool({ load, sources, pages = 5, step = PAGE, today = localToday(), onFirst = null }) {
   const share = Math.max(1, Math.ceil(pages / Math.max(1, sources.length)));
   const offers = [];
   const seen = new Set();
@@ -295,7 +298,7 @@ export async function loadPool({ load, sources, pages = 5, step = 120, today = l
       offers.push(offer);
     }
   };
-  const deals = () => mergeDeals(offers.slice().sort(ENGINE_ORDER.discount));
+  const deals = () => bestFirst(offers);
 
   await Promise.all(lanes.map((lane) => read(lane, 0)));
   let whole = lanes.every((lane) => lane.done);

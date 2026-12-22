@@ -10,6 +10,7 @@ import { backButton, departmentRow, liveStores, myStores, savedView, viewToggle 
 import { storeShelves, flyerPages, countPages, newFlyers } from './flyerShelf.js';
 import { flyerCover, flyerCard, flyerPeek, flyerSkeletons, flyerTitle, openFlyer, storeHref } from './flyerCards.js';
 import { AHEAD, scopeSources, loader, freshPrices, toolsRow, toListTop } from './dealListing.js';
+import { knownDeals } from './knownDeals.js';
 import { createDealList } from './dealList.js';
 import { createFeed, localToday } from './deals.js';
 import { noteSpot } from './pageMemory.js';
@@ -82,7 +83,7 @@ function storeTabs(host, active) {
 const FIRST = 6; // flyers shown before "Show all": two rows on a phone, one on a wide screen
 
 async function fillFlyers(store, box, count, page) {
-  const byStore = await loadBrochures();
+  let byStore = await loadBrochures({ onFresh: (newer) => { byStore = newer; draw(); } });
   if (!page.live()) return;
   let all = Boolean(page.back?.all);
   const draw = () => {
@@ -172,14 +173,16 @@ function storeDeals(host, store, page) {
   let run = 0;
   function reload({ count = 0, quiet = false } = {}) {
     const mine = ++run;
+    const here = () => mine === run && page.live();
+    const scope = { dept: state.dept, stores: [store.id] };
     list.show(createFeed({
-      load: loader(freshPrices(page, (keep) => {
-        if (mine === run) reload({ count: keep ? Math.max(count, list.shown) : 0, quiet: true });
+      load: loader(here, freshPrices(page, (keep) => {
+        if (here()) reload({ count: keep ? Math.max(count, list.shown) : 0, quiet: true });
       })),
       sort: 'discount',
       ahead: AHEAD,
-      sources: scopeSources({ dept: state.dept, stores: [store.id] }),
-    }), { count, quiet });
+      sources: scopeSources(scope),
+    }), { count, quiet, head: quiet ? [] : knownDeals(scope, { discountedOnly: !state.dept }) });
   }
   reload({ count: page.back?.shown || 0 });
 }

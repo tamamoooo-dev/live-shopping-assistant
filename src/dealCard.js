@@ -4,15 +4,17 @@
 //
 // It keeps everything the compact Search card says (percent, watch, add to
 // cart, stores, days left, brand, size, per-item price) and opens the same way:
-// a tap lands on the offer inside its own flyer. A deal printed by several
-// stores is one card with each store's logo; a logo opens that store's flyer.
+// a tap shows the product's card (productCard.js), the flyer is a button in it.
+// A deal printed by several stores is one card with each store's logo; a logo
+// opens that store's offer.
 //
 // One set of nodes serves both views — the list view is only styling
 // (`.deals.is-list`), so switching never rebuilds a card.
 
 import {
-  el, daysTag, brandMark, storeMark, cardFoot, flyerSizeLabel, flyerCartEntry, openFlyerOffer,
+  el, daysTag, brandMark, storeMark, cardFoot, flyerSizeLabel, flyerCartEntry,
 } from './marketplace.js';
+import { openProductCard } from './productCard.js';
 import { cleanOfferName, storeLabel } from './brochure.js';
 import { discountNumber, discountState } from './discountStatus.js';
 import { dealStores } from './deals.js';
@@ -39,14 +41,6 @@ export function riyals(value) {
 export function offerName(offer) {
   const [first, second] = getLang() === 'ar' ? [offer.nameAr, offer.name] : [offer.name, offer.nameAr];
   return cleanOfferName(first) || cleanOfferName(second) || t('browse.flyerProduct');
-}
-
-async function openOffer(offer, card) {
-  if (card.classList.contains('is-opening')) return;
-  card.classList.add('is-opening'); // the flyer may take a second to load
-  const opened = await openFlyerOffer(offer);
-  card.classList.remove('is-opening');
-  if (!opened) toast(t('deal.noFlyer'));
 }
 
 /* --- the parts ------------------------------------------------------------- */
@@ -111,7 +105,7 @@ function notes(offer) {
   return row;
 }
 
-function storesRow(deal, card) {
+function storesRow(deal) {
   const row = el('div', 'deal-stores');
   const stores = dealStores(deal);
   for (const { store, offer } of stores.slice(0, STORES_SHOWN)) {
@@ -130,7 +124,7 @@ function storesRow(deal, card) {
     btn.appendChild(mark);
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
-      openOffer(offer, card);
+      openProductCard(offer);
     });
     row.appendChild(btn);
   }
@@ -246,20 +240,38 @@ export function dealCard(deal, held = cartQuantities()) {
   });
   if (foot) main.appendChild(foot);
   const last = el('div', 'deal-foot');
-  last.appendChild(storesRow(deal, card));
+  last.appendChild(storesRow(deal));
   const days = daysTag(offer.validTo);
   if (days) last.appendChild(days);
   const brand = brandLink(offer, name);
   if (brand) last.appendChild(brand);
   card.append(main, last);
 
-  card.addEventListener('click', () => openOffer(offer, card));
+  card.addEventListener('click', () => openProductCard(offer));
   card.addEventListener('keydown', (e) => {
     if (e.target !== card || (e.key !== 'Enter' && e.key !== ' ')) return;
     e.preventDefault();
-    openOffer(offer, card);
+    openProductCard(offer);
   });
   return card;
+}
+
+// The cards of one list, kept while it is drawn again: a deal that reads the same
+// keeps its card, picture and all, so nothing blinks when newer prices arrive.
+export function cardShelf() {
+  let before = new Map();
+  let now = new Map();
+  return {
+    // The list is about to be drawn again.
+    anew() { before = now; now = new Map(); },
+    card(deal, held) {
+      const key = JSON.stringify([deal.id, deal.offers]);
+      const card = before.get(key) || dealCard(deal, held);
+      before.delete(key);
+      now.set(key, card);
+      return card;
+    },
+  };
 }
 
 export function dealSkeletons(count) {

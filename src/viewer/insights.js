@@ -154,4 +154,4 @@ export function buildInsights({ offer, prices, storeLabel = (s) => s }) {
 }
 
 export const fmtMoney = (n) =>
-  `${Number.isInteger(n) ? n : Number(n).toFixed(2)} SAR`;
+  `${Number.isInteger(n) ? n : Number(n).toFixed(2)} ${t('deal.sar')}`;

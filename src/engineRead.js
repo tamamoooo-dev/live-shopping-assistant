@@ -1,16 +1,19 @@
 // engineRead.js — how the app reads the Brochure Engine's public lists.
 //
-//   • A failed read is asked again, three times, with a pause. (A cold market summary
-//     keeps the database busy for a few seconds, and lists asked for in that
-//     moment answer 500 — measured 2026-12-22.) A failure is never remembered,
-//     so the next visit asks again.
+//   • A failed read is asked again, four times, with a longer pause each time. (The
+//     engine's database may only do so much in ten seconds; two or three lists
+//     use that up, and until it is over everything is refused at once — its own
+//     words, 2026-12-22.) A failure is never remembered, so the next visit asks
+//     again.
 //   • The same read asked for twice at once is one request, and at most two run
-//     together: four at once made the engine refuse three (measured the same
-//     day). The newest question goes first, so a tap never waits behind lists
-//     the shopper has already left.
+//     together. The newest question goes first, and a list the shopper has left
+//     before its turn came is not asked for at all, nor asked again (`wanted`):
+//     what the engine can do goes to what they are looking at.
 //   • A good answer is kept on the phone, so the next visit shows it at once
 //     while a newer one is fetched behind it; `onFresh` says when the newer one
 //     differs. With no connection, the kept answer is what the shopper gets.
+//   • What the shopper is likely to open next can be read ahead (engineOnce):
+//     without insisting, unless they open it meanwhile.
 //
 // Only public market data comes through here: never a profile's own data.
 
@@ -39,10 +42,13 @@ function remember(url, entry) {
   memory.set(url, entry);
   if (memory.size > MEMORY_MAX) memory.delete(memory.keys().next().value);
 }
-const inFlight = new Map(); // url -> promise
+const inFlight = new Map(); // url -> { job, askers: [{ tries, wanted }] }
 
 const AT_ONCE = 2;
 let running = 0;
+let lastAnswer = Date.now(); // the start counts as one
+// How long the engine has had nothing to do for this app, in ms.
+export const engineIdleFor = () => (running ? 0 : io.now() - lastAnswer);
 const waiting = [];
 async function inTurn(job) {
   if (running >= AT_ONCE) await new Promise((go) => waiting.push(go));
@@ -51,6 +57,7 @@ async function inTurn(job) {
     return await job();
   } finally {
     // The turn is handed over, not given back, so nobody slips in between.
+    lastAnswer = io.now();
     const next = waiting.pop();
     if (next) next();
     else running -= 1;
@@ -88,35 +95,53 @@ async function keep(url, data) {
 
 /* --- the network ------------------------------------------------------------ */
 
-const PAUSES = [900, 2500, 5000];
+const PAUSES = [600, 1400, 2500, 4000];
 
-function ask(url, valid, onPhone) {
-  if (inFlight.has(url)) return inFlight.get(url);
-  const job = (async () => {
+const ALWAYS = () => true;
+
+function ask(url, valid, onPhone, { tries = PAUSES.length, wanted = ALWAYS } = {}) {
+  let asked = inFlight.get(url);
+  if (asked) {
+    asked.askers.push({ tries, wanted });
+    return asked.job;
+  }
+  asked = { job: null, askers: [{ tries, wanted }] };
+  inFlight.set(url, asked);
+  asked.job = insist(url, asked, valid, onPhone);
+  return asked.job;
+}
+
+async function insist(url, asked, valid, onPhone) {
+  // Whether anybody still waits for it, after so many tries.
+  const awaited = (tried = 0) => asked.askers.some(({ tries, wanted }) => tried <= tries && wanted());
+  try {
     for (let attempt = 0; ; attempt += 1) {
       try {
-        const { res, data } = await inTurn(async () => {
-          const answer = await io.fetch(url);
-          return { res: answer, data: answer.ok ? await answer.json() : null };
+        const answer = await inTurn(async () => {
+          if (!awaited()) return null;
+          const res = await io.fetch(url);
+          return { res, data: res.ok ? await res.json() : null };
         });
+        if (!answer) return null;
+        const { res, data } = answer;
         if (res.ok) {
-          if (valid(data)) {
-            remember(url, { at: io.now(), data });
-            if (onPhone) keep(url, data);
-            return data;
-          }
-          return null; // answered, but not with a list: asking again changes nothing
+          if (!valid(data)) return null; // not a list: asking again changes nothing
+          remember(url, { at: io.now(), data });
+          if (onPhone) keep(url, data);
+          return data;
         }
         if (res.status < 500 && res.status !== 429) return null;
       } catch {
         /* offline or cut off: worth another try */
       }
-      if (attempt >= PAUSES.length) return null;
+      if (!awaited(attempt + 1)) return null;
       await io.wait(PAUSES[attempt]);
     }
-  })().finally(() => inFlight.delete(url));
-  inFlight.set(url, job);
-  return job;
+  } finally {
+    // In the same step as the last try: whoever asks from here on starts anew,
+    // and nobody is handed a job that has already given up.
+    if (inFlight.get(url) === asked) inFlight.delete(url);
+  }
 }
 
 /* --- reading ---------------------------------------------------------------- */
@@ -128,9 +153,10 @@ function ask(url, valid, onPhone) {
 //   lastResort how old a kept copy may be when the engine cannot be reached
 //   same       whether two answers read the same (then onFresh stays silent)
 //   onPhone    false for answers not worth keeping between visits (a search)
+//   wanted     () => whether the shopper is still where this was asked for
 export async function engineRead(url, {
   valid = Boolean, freshFor = HOUR / 6, heldFor = 8 * HOUR, lastResort = 72 * HOUR, same = null, onFresh = null,
-  onPhone = true,
+  onPhone = true, wanted = ALWAYS,
 } = {}) {
   const now = io.now();
   const recent = memory.get(url);
@@ -142,12 +168,24 @@ export async function engineRead(url, {
     return copy.data;
   }
   if (copy && now - copy.at < heldFor) {
-    ask(url, valid, onPhone).then((data) => {
+    ask(url, valid, onPhone, { wanted }).then((data) => {
       if (data && onFresh && !(same && same(copy.data, data))) onFresh(data);
     });
     return copy.data;
   }
-  const data = await ask(url, valid, onPhone);
+  const data = await ask(url, valid, onPhone, { wanted });
   if (data) return data;
   return copy && now - copy.at < lastResort ? copy.data : null;
 }
+
+// What is held, without asking for anything. -> null when nothing that young is
+export async function engineHeld(url, youngerThan = 24 * HOUR) {
+  const copy = memory.get(url) || await held(url);
+  return copy && io.now() - copy.at < youngerThan ? copy.data : null;
+}
+
+// Asked once, for nobody yet; whoever opens it meanwhile makes it insist.
+export const engineOnce = (url, { valid = Boolean } = {}) => ask(url, valid, true, { tries: 0 });
+
+// Asked whatever is held: the copy turned out not to know something.
+export const engineAnew = (url, { valid = Boolean } = {}) => ask(url, valid, true);

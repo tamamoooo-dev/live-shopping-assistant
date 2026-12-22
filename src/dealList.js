@@ -5,11 +5,13 @@
 // — a feed (deals.js createFeed) or an already sorted pool (poolSource).
 
 import { el } from './marketplace.js';
-import { dealCard, dealSkeletons } from './dealCard.js';
+import { cardShelf, dealSkeletons } from './dealCard.js';
 import { cartQuantities } from './cart.js';
+import { place } from './place.js';
 import { t } from './i18n.js';
 
 const BATCH = 24;
+const FIRST = 8; // placeholders, or known deals and placeholders, while a list is read
 const AHEAD = '1100px 0px'; // start the next batch well before the end is in view
 
 export function poolSource(deals) {
@@ -38,7 +40,25 @@ export function createDealList(host, { view = 'grid', auto = true, empty = null,
   let busy = false;
   let done = false;
   let shown = 0;
+  let early = false; // the cards up stand in for a list that has not answered yet
   const cards = new Map(); // deal -> its card
+  const shelf = cardShelf();
+
+  function draw(deals) {
+    const held = cartQuantities();
+    return deals.map((deal) => {
+      const card = shelf.card(deal, held);
+      cards.set(deal, card);
+      return card;
+    });
+  }
+  const waiting = () => grid.querySelectorAll('.is-skeleton');
+  // The first cards of a list, in the place of whatever is up.
+  function drawFirst(deals) {
+    shelf.anew();
+    cards.clear();
+    place(grid, draw(deals));
+  }
 
   const watcher = auto && 'IntersectionObserver' in window
     ? new IntersectionObserver((entries) => {
@@ -70,7 +90,7 @@ export function createDealList(host, { view = 'grid', auto = true, empty = null,
     if (busy || done || !source) return;
     busy = true;
     const mine = run;
-    if (shown) {
+    if (shown || (early && !waiting().length)) {
       const wait = el('div', 'deal-wait');
       wait.innerHTML = '<span class="spinner" aria-hidden="true"></span>';
       tail.replaceChildren(wait);
@@ -79,31 +99,27 @@ export function createDealList(host, { view = 'grid', auto = true, empty = null,
     if (mine !== run) return;
     busy = false;
     done = result.done;
-    if (!shown) grid.replaceChildren(); // the placeholders
-    const held = cartQuantities();
-    const frag = document.createDocumentFragment();
-    for (const deal of result.deals) {
-      const card = dealCard(deal, held);
-      cards.set(deal, card);
-      frag.appendChild(card);
-    }
-    grid.appendChild(frag);
-    for (const deal of result.grown) {
-      const card = dealCard(deal, held);
-      cards.get(deal)?.replaceWith(card);
-      cards.set(deal, card);
-    }
     const first = !shown;
+    if (!first) grid.append(...draw(result.deals));
+    else if (result.deals.length || !result.failed || !early) {
+      drawFirst(result.deals); // placeholders, a head start or an older list go
+      early = false;
+    }
+    for (const deal of result.grown) {
+      const was = cards.get(deal);
+      was?.replaceWith(...draw([deal]));
+    }
     shown += result.deals.length;
     onShown?.(shown);
-    if (first) onFirst?.(result.deals);
+    if (first && !early) onFirst?.(result.deals);
 
     if (result.failed) {
-      tail.replaceChildren(el('p', 'browse-empty', t(shown ? 'deal.moreFailed' : 'browse.unavailable')));
+      for (const card of waiting()) card.remove();
+      tail.replaceChildren(el('p', 'browse-empty', t(shown || early ? 'deal.moreFailed' : 'browse.unavailable')));
       const again = el('button', 'browse-more', t('deal.tryAgain'));
       again.type = 'button';
       again.addEventListener('click', () => {
-        if (!shown) grid.appendChild(dealSkeletons(6));
+        if (!shown && !early) grid.appendChild(dealSkeletons(6));
         tail.replaceChildren();
         more(count);
       });
@@ -122,18 +138,22 @@ export function createDealList(host, { view = 'grid', auto = true, empty = null,
   return {
     // Start over with another source. `count` cards are drawn at once when the
     // shopper comes back to a list they had scrolled; `quiet` keeps the cards
-    // on screen until the new ones are ready.
-    show(next, { count = BATCH, quiet = false } = {}) {
+    // on screen until the new ones are ready; `head` are the deals known to stand
+    // at its top (knownDeals.js), shown while the list itself is read.
+    show(next, { count = BATCH, quiet = false, head = [] } = {}) {
       run += 1;
       source = next;
       busy = false;
       done = false;
       shown = 0;
-      cards.clear();
       watcher?.unobserve(tail);
-      if (!quiet || !grid.childNodes.length) {
+      early = quiet && cards.size > 0;
+      if (!early) {
         tail.replaceChildren();
-        grid.replaceChildren(dealSkeletons(8));
+        early = head.length > 0;
+        drawFirst(head);
+        if (early) onFirst?.(head);
+        if (head.length < FIRST) grid.appendChild(dealSkeletons(FIRST - head.length));
       }
       return more(Math.max(BATCH, count));
     },

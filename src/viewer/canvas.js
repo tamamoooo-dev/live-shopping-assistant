@@ -24,6 +24,7 @@ import {
   MIN_ZOOM, MAX_ZOOM, fitSize, centered, clamp, zoomAt, pinchZoom,
   pointToFraction, centerOnRect,
 } from './transform.js';
+import { sizeOf } from './measure.js';
 
 const easeOut = (p) => 1 - Math.pow(1 - p, 3);
 // Respect prefers-reduced-motion: every animation collapses to ~a frame.
@@ -75,8 +76,7 @@ export function createPageCanvas(stage, opts) {
 
   /* --- geometry ------------------------------------------------------------- */
   function measure() {
-    stageW = Math.max(1, stage.clientWidth);
-    stageH = Math.max(1, stage.clientHeight);
+    ({ w: stageW, h: stageH } = sizeOf(stage));
   }
 
   function slotFit(s) {

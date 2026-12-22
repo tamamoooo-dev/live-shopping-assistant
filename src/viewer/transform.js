@@ -120,15 +120,18 @@ export function paneFit(spot, paneW, paneH, aspect, pad = 0.02) {
 // at a zoom that shows it comfortably — the search-landing "fly to product".
 // `insetBottom` centers within the region ABOVE an overlay (the peeking
 // product sheet), so the highlighted product is never hidden behind it.
-export function centerOnRect(rect, fitW, fitH, stageW, stageH, { maxZ = 2.2, insetBottom = 0 } = {}) {
-  const viewH = Math.max(120, stageH - insetBottom);
+export function centerOnRect(rect, fitW, fitH, stageW, stageH, { maxZ = 2.2, insetTop = 0, insetBottom = 0 } = {}) {
+  const viewH = Math.max(120, stageH - insetTop - insetBottom);
   const pad = 2.0; // frame the product with surrounding flyer context
   const zFit = Math.min(stageW / Math.max(1e-6, rect.w * fitW * pad), viewH / Math.max(1e-6, rect.h * fitH * pad));
   const z = Math.max(MIN_ZOOM, Math.min(maxZ, zFit));
   const cx = (rect.x + rect.w / 2) * fitW;
   const cy = (rect.y + rect.h / 2) * fitH;
-  return clamp(
+  // Kept inside the free part of the stage: a product at the foot of its page
+  // stood behind whatever covers the bottom.
+  const at = clamp(
     { z, tx: stageW / 2 - cx * z, ty: viewH / 2 - cy * z },
-    fitW, fitH, stageW, stageH,
+    fitW, fitH, stageW, viewH,
   );
+  return { ...at, ty: at.ty + insetTop };
 }

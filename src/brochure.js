@@ -17,9 +17,11 @@
 
 import { t } from './i18n.js';
 import { getProfile } from './profile.js';
-import { engineRead } from './engineRead.js';
+import { engineRead, engineHeld, engineOnce, engineAnew } from './engineRead.js';
+import { noteList } from './knownDeals.js';
 
 const ENGINE_BASE = 'https://brochure-engine.tamamoooo.workers.dev';
+const DAY = 24 * 3600000;
 
 // Every store the Brochure Engine covers, in display order for the Brochures
 // page. `search` is the corresponding live-search store id where one exists
@@ -81,9 +83,12 @@ const flyersByStore = (data) => {
   return byStore;
 };
 const flyerSet = (data) => data.brochures.map((b) => `${b.id} ${b.checksum} ${b.validTo}`).sort().join('\n');
+const FLYERS = `${ENGINE_BASE}/brochures`;
+const hasFlyers = (data) => Boolean(data?.brochures?.length);
 export async function loadBrochures({ onFresh = null } = {}) {
-  return flyersByStore(await engineRead(`${ENGINE_BASE}/brochures`, {
-    valid: (data) => Boolean(data?.brochures?.length),
+  return flyersByStore(await engineRead(FLYERS, {
+    valid: hasFlyers,
+    heldFor: DAY,
     same: (a, b) => flyerSet(a) === flyerSet(b),
     onFresh: onFresh && ((data) => onFresh(flyersByStore(data))),
   }));
@@ -277,8 +282,13 @@ export function brochureFlyerRef(b) {
 // the selected product is present in that brochure.
 export async function brochureForOffer(offer) {
   if (!offer || !offer.store) return null;
-  const byStore = await loadBrochures();
-  const list = byStore[`${offer.store}:${offer.region || REGION}`] || [];
+  const listOf = (byStore) => byStore[`${offer.store}:${offer.region || REGION}`] || [];
+  let list = listOf(await loadBrochures());
+  // An offer newer than the list on the phone: its flyer is only in a newer one.
+  if (offer.brochureId && !list.some((b) => b.id === offer.brochureId)) {
+    const newer = await engineAnew(FLYERS, { valid: hasFlyers });
+    if (newer) list = listOf(flyersByStore(newer));
+  }
   if (!list.length) return null;
 
   // 1. Strong database linkage — the exact downloaded brochure id stamped
@@ -329,10 +339,10 @@ export async function localLandingForOffer(offer) {
   const brochure = await brochureForOffer(offer);
   if (!brochure || brochure.sourceType !== 'images') return null;
 
-  const [pages, hotspots] = await Promise.all([
-    loadBrochurePages(brochure).catch(() => null),
-    loadHotspots(brochure).catch(() => null),
-  ]);
+  // The places of its products are asked for along with the pages (the viewer
+  // draws them), but an offer that names its page need not wait for them.
+  const places = loadHotspots(brochure).catch(() => null);
+  const pages = await loadBrochurePages(brochure).catch(() => null);
   if (!pages || !pages.pages.length) return null;
 
   const targetPageId = offer.pageRef != null ? String(offer.pageRef) : null;
@@ -356,6 +366,7 @@ export async function localLandingForOffer(offer) {
     }
   }
 
+  const hotspots = await places;
   if (hotspots && offer.offerId != null) {
     const id = String(offer.offerId);
     for (const [pageIndex, spots] of hotspots.spotsByIndex) {
@@ -387,10 +398,13 @@ export async function localLandingForOffer(offer) {
 // Versioning this read makes the corrected counts visible immediately while
 // preserving the normal edge + session caching behaviour afterwards.
 const BROWSE_SUMMARY_CACHE_VERSION = '2026-10-23-price-size-binding-v1';
+const SUMMARY = `${ENGINE_BASE}/browse?v=${encodeURIComponent(BROWSE_SUMMARY_CACHE_VERSION)}`;
+const isSummary = (j) => Array.isArray(j?.departments);
 export function loadBrowseSummary({ onFresh = null } = {}) {
-  return engineRead(`${ENGINE_BASE}/browse?v=${encodeURIComponent(BROWSE_SUMMARY_CACHE_VERSION)}`, {
-    valid: (j) => Array.isArray(j?.departments),
-    heldFor: 24 * 3600000, // counts and names only: yesterday's still read right
+  return engineRead(SUMMARY, {
+    valid: isSummary,
+    heldFor: 7 * DAY, // counts and names only: last week's still read right
+    lastResort: 7 * DAY,
     same: (a, b) => a.asOf === b.asOf,
     onFresh,
   });
@@ -402,16 +416,34 @@ export function loadBrowseSummary({ onFresh = null } = {}) {
 // bug where every brand page silently showed the GLOBAL listing (V1.1 audit).
 const sameOffers = (a, b) => a.offers.length === b.offers.length
   && a.offers.every((o, i) => o.id === b.offers[i].id && o.price === b.offers[i].price && o.oldPrice === b.offers[i].oldPrice);
-export function browseOffers(params = {}, { onFresh = null } = {}) {
+const isList = (j) => Array.isArray(j?.offers);
+function browseUrl(params) {
   const qs = new URLSearchParams();
   for (const k of ['dept', 'aisle', 'brand', 'rail', 'store', 'sort', 'limit', 'offset']) {
     if (params[k] != null && params[k] !== '') qs.set(k, params[k]);
   }
   qs.set('v', BROWSE_SUMMARY_CACHE_VERSION);
-  return engineRead(`${ENGINE_BASE}/browse/offers?${qs}`, {
-    valid: (j) => Array.isArray(j?.offers), same: sameOffers, onFresh,
-  });
+  return `${ENGINE_BASE}/browse/offers?${qs}`;
 }
+
+// Each list read says what stands at the top of the narrower ones (knownDeals.js).
+function noted(params, data) {
+  noteList(params, data?.offers);
+  return data;
+}
+
+// A kept list is shown at once whatever the day it is from (up to three), and
+// replaced quietly: the lists leave out what has ended since.
+export async function browseOffers(params = {}, { onFresh = null, wanted = undefined } = {}) {
+  return noted(params, await engineRead(browseUrl(params), {
+    valid: isList, heldFor: 3 * DAY, same: sameOffers, wanted, onFresh: (data) => { noted(params, data); onFresh?.(data); },
+  }));
+}
+
+// The same lists before anyone opens them (readAhead.js): the one held since at
+// most a day, without asking; and the one asked for once. -> null when there is none
+export const browseOffersHeld = async (params) => noted(params, await engineHeld(browseUrl(params)));
+export const browseOffersOnce = async (params) => noted(params, await engineOnce(browseUrl(params), { valid: isList }));
 
 // --- Price alerts (engine Price Alert v5, /price-alerts) ----------------------
 // A watch = "tell me when this exact product (brand, variant, item size) costs
