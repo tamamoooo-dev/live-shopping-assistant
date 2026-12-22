@@ -132,6 +132,79 @@ function letterBar(letters, goTo) {
   return bar;
 }
 
+/* --- the letters --------------------------------------------------------------------------- */
+
+// Eight hundred tiles take a phone a second or two. A letter out of sight is its
+// heading and exactly the room its tiles will need (every row is equally tall,
+// styles.css), so the list has its full length from the first moment: Back and
+// the letter bar land where they should. The tiles come when the letter is near.
+//   -> { column, parts, drawAll(), drawNear(), start() }
+// start() once it is in the page, drawNear() before each frame of a scroll.
+const NEAR = 900;
+
+function letterColumn(groups) {
+  const column = el('div', 'brand-letters');
+  const rows = groups.map(() => tiles([]));
+  const parts = groups.map(({ letter }, i) => {
+    const part = el('section', 'brand-letter');
+    part.append(el('h2', null, letter), rows[i]);
+    return part;
+  });
+  column.append(...parts);
+
+  const waiting = new Set(groups.keys());
+  const drawOne = (i) => {
+    waiting.delete(i);
+    rows[i].append(...groups[i].brands.map((brand) => brandPill(brand)));
+    rows[i].style.minHeight = '';
+  };
+  const drawAll = () => { for (const i of [...waiting]) drawOne(i); };
+  drawOne(0);
+
+  // The first letter is drawn, and tells the others' size.
+  let width = 0;
+  const makeRoom = () => {
+    if (!column.clientWidth || column.clientWidth === width) return;
+    width = column.clientWidth;
+    const look = getComputedStyle(rows[0]);
+    const across = look.gridTemplateColumns.split(' ').length;
+    const tall = rows[0].firstElementChild.getBoundingClientRect().height;
+    const gap = parseFloat(look.rowGap) || 0;
+    const edges = parseFloat(look.paddingTop) + parseFloat(look.paddingBottom);
+    for (const i of waiting) {
+      const lines = Math.ceil(groups[i].brands.length / across);
+      rows[i].style.minHeight = `${lines * (tall + gap) - gap + edges}px`;
+    }
+  };
+  // What is on the screen at once; its neighbours after that, one at a time, so
+  // a fast scroll never waits for letters it only passes.
+  let soon = 0;
+  const drawNear = () => {
+    const far = (i) => {
+      const { top, bottom } = parts[i].getBoundingClientRect();
+      return Math.max(top - window.innerHeight, -bottom);
+    };
+    const near = [...waiting].map((i) => [i, far(i)]).filter(([, away]) => away < NEAR).sort((a, b) => a[1] - b[1]);
+    for (const [i, away] of near) if (away < 0) drawOne(i);
+    const next = near.find(([i]) => waiting.has(i));
+    clearTimeout(soon);
+    if (next) soon = setTimeout(() => {
+      if (!column.isConnected) return;
+      drawOne(next[0]);
+      drawNear();
+    }, 60);
+  };
+  const start = () => {
+    makeRoom();
+    drawNear();
+    new ResizeObserver(() => {
+      makeRoom();
+      if (column.isConnected) drawNear();
+    }).observe(column);
+  };
+  return { column, parts, drawAll, drawNear, start };
+}
+
 /* --- the page ---------------------------------------------------------------------------- */
 
 // `route`: { order, dept }; `follow(hash)` keeps the address in step with the
@@ -194,14 +267,9 @@ export async function renderBrandsIndex(host, page, route, follow) {
 
   function drawLetters(brands) {
     const groups = byLetter(brands, getLang());
-    const column = el('div', 'brand-letters');
-    const parts = groups.map(({ letter, brands: named }) => {
-      const part = el('section', 'brand-letter');
-      part.append(el('h2', null, letter), tiles(named));
-      return part;
-    });
-    column.append(...parts);
+    const { column, parts, drawAll, drawNear, start } = letterColumn(groups);
     if (brands.length < BAR_FROM) {
+      drawAll();
       list.className = 'brand-list';
       list.replaceChildren(column);
       return;
@@ -210,9 +278,11 @@ export async function renderBrandsIndex(host, page, route, follow) {
     const clear = () => top.getBoundingClientRect().height + (document.querySelector('.topbar')?.offsetHeight || 0);
     const bar = letterBar(groups.map((group) => group.letter), (i) => {
       window.scrollTo(0, parts[i].getBoundingClientRect().top + window.scrollY - clear());
+      drawNear();
     });
     list.className = 'brand-list has-bar';
     list.replaceChildren(column, bar);
+    start();
     let queued = false;
     const mark = () => {
       queued = false;
@@ -223,6 +293,7 @@ export async function renderBrandsIndex(host, page, route, follow) {
       bar.style.setProperty('--az-room', `${Math.round(window.innerHeight - tabs - bar.getBoundingClientRect().top - 8)}px`);
       const line = clear() + 24;
       bar.show(Math.max(0, parts.findLastIndex((part) => part.getBoundingClientRect().top <= line)));
+      drawNear();
     };
     const onScroll = () => {
       if (!bar.isConnected) return window.removeEventListener('scroll', onScroll);

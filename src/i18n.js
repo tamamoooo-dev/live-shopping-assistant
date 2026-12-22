@@ -1949,12 +1949,16 @@ export function tn(key, count, params = {}) {
 // A day in the app's language ("22 Dec"), the year only when it is not this one
 // or `withYear` asks for it. Always the Gregorian day with plain digits, as the
 // flyers print it: left to itself, a phone set to Saudi Arabia writes Hijri.
+const dayFormats = new Map(); // making one is slow, and a page of cards asks for hundreds
 export function dayText(iso, withYear = false) {
   const d = iso ? new Date(iso) : null;
   if (!d || Number.isNaN(d.getTime())) return '';
-  const options = { day: 'numeric', month: 'short' };
-  if (withYear || d.getFullYear() !== new Date().getFullYear()) options.year = 'numeric';
-  return d.toLocaleDateString(current === 'ar' ? 'ar-u-ca-gregory-nu-latn' : 'en-GB', options);
+  const year = withYear || d.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined;
+  const kind = `${current} ${year}`;
+  if (!dayFormats.has(kind)) {
+    dayFormats.set(kind, new Intl.DateTimeFormat(current === 'ar' ? 'ar-u-ca-gregory-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', year }));
+  }
+  return dayFormats.get(kind).format(d);
 }
 
 // Persist the choice and reload so every view re-renders through this layer.

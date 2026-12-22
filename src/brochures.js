@@ -25,6 +25,7 @@ import { createMinimartsSection, minimartShopFromHash, renderMinimartShop } from
 import { flyerLinkOffer, openFlyerLink } from './flyerLink.js';
 import { localToday } from './deals.js';
 import { ICONS } from './uiIcons.js';
+import { place } from './place.js';
 import { t, tn, dayText } from './i18n.js';
 
 const STORE_BY_ID = new Map(ENGINE_STORES.map((s) => [s.id, s]));
@@ -127,64 +128,84 @@ function paint(byStore) {
 
   // Count what is not counted yet, the stores whose main flyer hangs on it first.
   const listed = Object.values(byStore).flat();
+  const mine = ++turn;
+  let due = 0;
   const redraw = () => {
+    clearTimeout(due);
+    due = 0;
+    if (mine !== turn) return;
     const now = storeShelves(byStore, ENGINE_STORES, options());
     draw(now.shelves, now.quiet, today);
   };
+  // A dozen stores answer within the same second: they share a redraw.
+  const redrawSoon = () => { if (!due) due = setTimeout(redraw, 150); };
   const open = shelves.filter((s) => !s.sure);
-  Promise.all(open.map((s) => countPages(s.flyers, listed).then(redraw)))
+  Promise.all(open.map((s) => countPages(s.flyers, listed).then(redrawSoon)))
     .then(() => countPages(all, listed))
     .then(redraw);
 }
 
-const cards = new Map(); // what a card shows -> the card, so a redraw moves it and keeps its cover
+let turn = 0; // a newer list ends the counting for the one before
+const parts = new Map(); // what a card or a row shows -> it, so a redraw keeps the ones that did not change
+let partsDay = ''; // the day they were made: "Last day" is true for that day only
 
 function draw(shelves, quiet, today) {
   const fresh = newFlyers(today);
   const pages = flyerPages();
-  const state = JSON.stringify([shelves.map((s) => [s.store.id, s.sure, s.flyers.map((b) => [b.id, pages[b.id], fresh.has(b.id)])]), quiet.map((q) => [q.store.id, q.last?.id])]);
+  const state = JSON.stringify([today, shelves.map((s) => [s.store.id, s.sure, s.flyers.map((b) => [b.id, pages[b.id], fresh.has(b.id)])]), quiet.map((q) => [q.store.id, q.last?.id])]);
   if (state === drawn) return;
   drawn = state;
+  if (partsDay !== today) parts.clear();
+  partsDay = today;
   const used = new Set();
   const keep = (key, make) => {
-    if (!cards.has(key)) cards.set(key, make());
+    if (!parts.has(key)) parts.set(key, make());
     used.add(key);
-    return cards.get(key);
+    return parts.get(key);
   };
   const facts = (b) => ({ pages: pages[b.id], isNew: fresh.has(b.id) });
   const keyOf = (kind, b) => [kind, b.id, pages[b.id] || 0, fresh.has(b.id)].join(' ');
 
-  const grid = el('div', 'flyer-grid');
-  grid.append(...shelves.map((s) => (s.sure
-    ? keep(`${keyOf('main', s.flyers[0])} ${s.flyers.length}`, () => mainCard(s, facts(s.flyers[0]), s.flyers.some((b) => fresh.has(b.id))))
-    : waitingCard(s))));
+  const grid = keep('grid', () => el('div', 'flyer-grid'));
+  place(grid, shelves.map((s) => {
+    if (!s.sure) return keep(`waiting ${s.store.id}`, () => waitingCard(s));
+    const anyNew = s.flyers.some((b) => fresh.has(b.id));
+    return keep(`${keyOf('main', s.flyers[0])} ${s.flyers.length} ${anyNew}`, () => mainCard(s, facts(s.flyers[0]), anyNew));
+  }));
   const rows = shelves.filter((s) => s.sure && s.flyers.length > 1).map((s) => {
-    const row = el('section', 'flyer-row');
-    const head = el('div', 'browse-rail-head');
-    const title = el('h2');
-    const link = el('a');
-    link.href = storeHref(s.store.id);
-    link.append(storeIcon(s.store.id), el('span', null, t('flyers.moreFrom', { store: s.store.label })));
-    title.appendChild(link);
-    const seeAll = el('a', 'browse-seeall', t('flyers.seeAll', { count: s.flyers.length }));
-    seeAll.href = link.href;
-    head.append(title, seeAll);
-    const rail = el('div', 'flyer-rail');
-    rail.append(...s.flyers.slice(1).map((b) => keep(keyOf('one', b), () => flyerCard(b, facts(b)))));
-    row.append(head, rail);
+    const row = keep(`row ${s.store.id} ${s.flyers.length}`, () => moreFlyers(s));
+    place(row.lastChild, s.flyers.slice(1).map((b) => keep(keyOf('one', b), () => flyerCard(b, facts(b)))));
     return row;
   });
 
   const all = shelves.flatMap((s) => s.flyers);
   const lead = [tn('flyers.count', all.length), tn('flyers.stores', shelves.length)];
   if (fresh.size) lead.push(tn('flyers.newCount', fresh.size));
+  const head = keep('head', () => {
+    const box = el('div', 'browse-rail-head');
+    box.append(el('h2', null, t('flyers.main')), el('span', 'flyers-lead'));
+    return box;
+  });
+  head.lastChild.textContent = lead.join(' · ');
+  const resting = quiet.length ? [keep(`quiet ${quiet.map((q) => [q.store.id, q.last?.id])}`, () => quietStores(quiet))] : [];
+  place(shelfBox, [head, grid, ...rows, ...resting]);
+  for (const key of parts.keys()) if (!used.has(key)) parts.delete(key);
+}
+
+// Under the grid: the other flyers of a store that has several, in a row.
+function moreFlyers({ store, flyers }) {
+  const row = el('section', 'flyer-row');
   const head = el('div', 'browse-rail-head');
-  head.append(el('h2', null, t('flyers.main')), el('span', 'flyers-lead', lead.join(' · ')));
-  // Rows keep their place sideways through a redraw.
-  const at = [...shelfBox.querySelectorAll('.flyer-rail')].map((rail) => rail.scrollLeft);
-  shelfBox.replaceChildren(head, grid, ...rows, ...(quiet.length ? [quietStores(quiet)] : []));
-  shelfBox.querySelectorAll('.flyer-rail').forEach((rail, i) => { if (at[i]) rail.scrollLeft = at[i]; });
-  for (const key of cards.keys()) if (!used.has(key)) cards.delete(key);
+  const title = el('h2');
+  const link = el('a');
+  link.href = storeHref(store.id);
+  link.append(storeIcon(store.id), el('span', null, t('flyers.moreFrom', { store: store.label })));
+  title.appendChild(link);
+  const seeAll = el('a', 'browse-seeall', t('flyers.seeAll', { count: flyers.length }));
+  seeAll.href = link.href;
+  head.append(title, seeAll);
+  row.append(head, el('div', 'flyer-rail'));
+  return row;
 }
 
 // A store in the grid: its main flyer, and under it the way to all of them.

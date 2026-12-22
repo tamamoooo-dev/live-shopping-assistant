@@ -24,12 +24,15 @@ const kept = (name) => {
 // The main flyer first: one that is running, then one that opens in the app,
 // then the longest, then the one that runs on longest.
 export function sortFlyers(flyers, pages = {}) {
-  return flyers.slice().sort((a, b) =>
-    Number(isActiveBrochure(b)) - Number(isActiveBrochure(a))
-    || Number(isExternalBrochure(a)) - Number(isExternalBrochure(b))
-    || (pages[b.id] || 0) - (pages[a.id] || 0)
-    || String(b.validTo || '').localeCompare(String(a.validTo || ''))
-    || String(a.id).localeCompare(String(b.id)));
+  const rank = new Map(flyers.map((b) => [b, [
+    Number(isActiveBrochure(b)), Number(!isExternalBrochure(b)), pages[b.id] || 0, String(b.validTo || ''),
+  ]]));
+  return flyers.slice().sort((a, b) => {
+    const [x, y] = [rank.get(a), rank.get(b)];
+    const at = x.findIndex((value, i) => value !== y[i]);
+    if (at >= 0) return x[at] > y[at] ? -1 : 1;
+    return String(a.id) < String(b.id) ? -1 : 1;
+  });
 }
 
 // This week's market, store by store, the shopper's own stores first.
@@ -46,7 +49,8 @@ export function storeShelves(byStore, stores, { pages = {}, mine = [] } = {}) {
     const live = all.filter(isActiveBrochure);
     if (!live.length) {
       const ended = all.filter((b) => !isExternalBrochure(b));
-      quiet.push({ store, last: ended.sort((a, b) => String(b.validTo || '').localeCompare(String(a.validTo || '')))[0] || null });
+      const until = (b) => String(b.validTo || '');
+      quiet.push({ store, last: ended.reduce((last, b) => (!last || until(b) > until(last) ? b : last), null) });
       continue;
     }
     shelves.push({

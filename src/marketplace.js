@@ -35,6 +35,7 @@ import { RELAY_STORES, openRelayDialog, relayNote } from './browserRelay.js';
 import { discountDot, discountNumber } from './discountStatus.js';
 import { BRAND_ASSETS } from './identityAssets.js';
 import { sizeChoices, isOfSize, sizeText } from './sizeChips.js';
+import { place } from './place.js';
 
 // Render both source languages with the same emphasis, regardless of query.
 export function productNameLines(offer, fallback = '') {
@@ -49,6 +50,7 @@ export function productNameLines(offer, fallback = '') {
 }
 
 const DEFAULT_VISIBLE = 12;
+const ROOT = new URL('../', import.meta.url).href;
 
 // The card-building primitives (el/money/cardTop/cardImage/cardBody/…) and
 // the flyer-offer tap-through are EXPORTED: the Browse page composes its cards
@@ -444,7 +446,7 @@ export function brandMark(slug, brand, name, allowText = true) {
   };
   if (!asset) return textMark();
   const img = el('img', 'card-brand-logo');
-  img.src = new URL('../' + asset.file, import.meta.url).href;
+  img.src = ROOT + asset.file;
   if (asset.background) img.style.backgroundColor = asset.background;
   img.alt = label;
   img.title = label;
@@ -656,7 +658,6 @@ export function cartButton(name, entry) {
     cartBtn.textContent = '✓';
     cartBtn.classList.add('is-added');
     setTimeout(() => {
-      if (!cartBtn.isConnected) return;
       cartBtn.textContent = '🛒';
       cartBtn.classList.remove('is-added');
     }, 1200);
@@ -949,6 +950,8 @@ export function createMarketplace(root, stores, query = '', opts = {}) {
   section.appendChild(head);
   // The sizes found, to see one of them alone (sizeChips.js).
   const sizeRow = el('div', 'pick-row size-row');
+  let sizesAt = 0; // how far it is scrolled, noted here because asking costs a layout
+  sizeRow.addEventListener('scroll', () => { sizesAt = sizeRow.scrollLeft; }, { passive: true });
   sizeRow.setAttribute('role', 'group');
   sizeRow.setAttribute('aria-label', t('market.sizes'));
   sizeRow.hidden = true;
@@ -963,6 +966,49 @@ export function createMarketplace(root, stores, query = '', opts = {}) {
   body.appendChild(skeleton);
   section.appendChild(body);
   root.appendChild(section);
+
+  // What the list is made of. Each part stays and is only refilled, and a card is
+  // drawn once and then moved: its picture never loads twice, and a name that was
+  // opened stays open while the stores are still answering.
+  const grid = el('div', 'results-grid');
+  const note = el('div', 'store-note');
+  const showAll = el('button', 'show-all');
+  showAll.type = 'button';
+  showAll.addEventListener('click', () => {
+    expanded = !expanded;
+    render();
+  });
+  const relatedBox = el('details', 'related-results');
+  const relatedHead = el('summary', 'related-summary');
+  const relatedGrid = el('div', 'results-grid');
+  relatedBox.append(relatedHead, el('p', 'related-note', t('market.relatedNote')), relatedGrid);
+  let relatedNow = [];
+  const drawRelated = () => { if (relatedBox.open) place(relatedGrid, relatedNow.map(cardFor)); };
+  relatedBox.addEventListener('toggle', drawRelated); // nobody pays for a list they did not open
+
+  const drawnCards = new Map(); // entry -> { card, up }
+  let misread = new Set();
+  function cardFor(e) {
+    // A price per unit that cannot be right is not shown.
+    const up = misread.has(e) ? null : entryUnit(e);
+    const held = drawnCards.get(e);
+    if (held && held.up === up) {
+      if (!held.card.isConnected) queueTitleSync(held.card.querySelector('.card-title'));
+      return held.card;
+    }
+    const card = e.kind === 'online' ? onlineCard(e.store, e.it, up) : flyerCard(e.listing, up);
+    // Featured LEARNING (featured.js): every real engagement with a card —
+    // open, add-to-cart, watch — strengthens this query's relationship with
+    // the chosen product's signals/brand. Capture-phase so inner buttons
+    // count too; ranking-only, never touches the entry or product data.
+    card.addEventListener(
+      'click',
+      () => recordChoice(query, entryText(e), e.kind === 'online' ? e.it.brand : ''),
+      { capture: true },
+    );
+    drawnCards.set(e, { card, up });
+    return card;
+  }
 
   const pool = [];
   let expanded = false;
@@ -1006,12 +1052,12 @@ export function createMarketplace(root, stores, query = '', opts = {}) {
       btn.addEventListener('click', () => pickSize(on ? null : choice));
       return btn;
     };
-    const at = sizeRow.scrollLeft;
+    const at = sizesAt;
     sizeRow.replaceChildren(
       chip(t('market.allSizes'), 0, !activeSize, null),
       ...choices.map((c) => chip(sizeText(c), c.count, isPicked(c), c)),
     );
-    sizeRow.scrollLeft = at;
+    if (at) sizeRow.scrollLeft = at;
   }
 
   // Featured's per-render context: the expected market price comes from the
@@ -1025,14 +1071,22 @@ export function createMarketplace(root, stores, query = '', opts = {}) {
     return featuredContext(query, primary.map(entryPrice));
   }
 
+  // Stores that answer together share one redraw.
+  let redrawDue = 0;
+  function renderSoon() {
+    if (!redrawDue) redrawDue = setTimeout(render, 80);
+  }
+
   function render() {
+    clearTimeout(redrawDue);
+    redrawDue = 0;
     // The search engine produces the ranked list; the retailer filter only
     // reduces which entries are shown.
     const multiWord = queryTokens(query).length > 1;
     const band = (e) => entryBand(e, qFam, freshFam);
     const isAsked = (e) => isPrimaryPriceTier(entryStage(e, query), multiWord, band(e), qFam);
     // A price per unit that cannot be right is neither ranked nor shown.
-    const misread = misreadUnits(pool, { isAsked, unitOf: entryUnit });
+    misread = misreadUnits(pool, { isAsked, unitOf: entryUnit });
     const kinship = (a, b) => band(b) - band(a);
     const { order: ordered, unit: valueUnit } = sort === 'value'
       ? bestValueFirst(pool, {
@@ -1082,62 +1136,28 @@ export function createMarketplace(root, stores, query = '', opts = {}) {
         : t('market.sortedPrice');
     subnote.hidden = finished && !primaryView.length;
     section.classList.toggle('is-by-value', Boolean(valueUnit));
-    body.innerHTML = '';
-    if (!primaryView.length && !relatedView.length) {
-      if (finished) {
-        body.appendChild(
-          el(
-            'div',
-            'store-note',
-            activeStore ? t('market.noneFromStore') : t('market.noneAnywhere'),
-          ),
-        );
-      } else {
-        body.appendChild(skeleton);
-      }
-      return;
-    }
-    const renderGrid = (entries) => {
-      const grid = el('div', 'results-grid');
-      for (const { e, badge } of entries) {
-      const up = misread.has(e) ? null : entryUnit(e);
-      const card = e.kind === 'online' ? onlineCard(e.store, e.it, up) : flyerCard(e.listing, up);
-      // Featured LEARNING (featured.js): every real engagement with a card —
-      // open, add-to-cart, watch — strengthens this query's relationship with
-      // the chosen product's signals/brand. Capture-phase so inner buttons
-      // count too; ranking-only, never touches the entry or product data.
-      card.addEventListener(
-        'click',
-        () => recordChoice(query, entryText(e), e.kind === 'online' ? e.it.brand : ''),
-        { capture: true },
-      );
-      grid.appendChild(card);
-      }
-      return grid;
-    };
+    const parts = [];
     if (primaryView.length) {
-      const visible = expanded ? primaryView : primaryView.slice(0, DEFAULT_VISIBLE);
-      body.appendChild(renderGrid(visible));
+      place(grid, (expanded ? primaryView : primaryView.slice(0, DEFAULT_VISIBLE)).map(({ e }) => cardFor(e)));
+      parts.push(grid);
+      if (primaryView.length > DEFAULT_VISIBLE) {
+        showAll.textContent = expanded ? t('market.showFewer') : t('market.showAll', { count: primaryView.length });
+        showAll.setAttribute('aria-expanded', String(expanded));
+        parts.push(showAll);
+      }
     } else if (finished) {
-      body.appendChild(el('div', 'store-note', t('market.nonePrimary')));
+      note.textContent = relatedView.length
+        ? t('market.nonePrimary')
+        : activeStore ? t('market.noneFromStore') : t('market.noneAnywhere');
+      parts.push(note);
+    } else if (!relatedView.length) parts.push(skeleton);
+    relatedNow = relatedView.map(({ e }) => e);
+    if (relatedNow.length) {
+      relatedHead.textContent = t('market.relatedResults', { count: relatedNow.length });
+      drawRelated();
+      parts.push(relatedBox);
     }
-    if (primaryView.length > DEFAULT_VISIBLE) {
-      const btn = el('button', 'show-all', expanded ? t('market.showFewer') : t('market.showAll', { count: primaryView.length }));
-      btn.type = 'button';
-      btn.setAttribute('aria-expanded', String(expanded));
-      btn.addEventListener('click', () => {
-        expanded = !expanded;
-        render();
-      });
-      body.appendChild(btn);
-    }
-    if (relatedView.length) {
-      const details = el('details', 'related-results');
-      details.appendChild(el('summary', 'related-summary', t('market.relatedResults', { count: relatedView.length })));
-      details.appendChild(el('p', 'related-note', t('market.relatedNote')));
-      details.appendChild(renderGrid(relatedView));
-      body.appendChild(details);
-    }
+    place(body, parts);
   }
 
   return {
@@ -1155,7 +1175,7 @@ export function createMarketplace(root, stores, query = '', opts = {}) {
         if (hidden > 0) notes.push(tn('market.hidden', hidden));
         setChipState(c, String(items.length), items.length ? String(items.length) : t('market.state.noMatches'), notes);
       }
-      render();
+      renderSoon();
     },
     // `blocked`: the store refuses automated checks (Lulu) — said calmly,
     // since it is not an outage and retrying will not change it.
@@ -1170,7 +1190,7 @@ export function createMarketplace(root, stores, query = '', opts = {}) {
           ? t('market.state.blocked')
           : bestEffort ? t('market.state.tempUnavailable') : t('market.state.unreachable'), note ? [note] : []);
       }
-      render();
+      renderSoon();
     },
     // This week's flyer offers (compare.js flyerListings — already gated);
     // branch/language duplicates of the same offer collapse to one card.
@@ -1193,7 +1213,7 @@ export function createMarketplace(root, stores, query = '', opts = {}) {
         primaryCount ? t('market.state.offers', { count: primaryCount }) : t('market.state.noMatches'),
         unique.length > primaryCount ? [t('market.relatedSource', { count: unique.length - primaryCount })] : [],
       );
-      render();
+      renderSoon();
       return primaryCount;
     },
     flyersUnavailable() {
@@ -1201,7 +1221,7 @@ export function createMarketplace(root, stores, query = '', opts = {}) {
       flyerChip.classList.remove('is-loading');
       flyerChip.classList.add('is-empty');
       setChipState(flyers, '–', t('market.state.unavailable'));
-      render();
+      renderSoon();
       return 0;
     },
     finish() {

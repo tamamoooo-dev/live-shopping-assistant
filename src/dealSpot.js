@@ -28,7 +28,7 @@ export function dealSpot(page, { departments = true } = {}) {
   let dept = departments ? page.back?.dept || '' : '';
   let turn = 0;
 
-  async function fill({ quiet = false } = {}) {
+  async function fill({ quiet = false, anew = false } = {}) {
     const mine = ++turn;
     const href = `#/browse/rail/${RAIL}${dept ? `/${dept}` : ''}`;
     all.href = href;
@@ -61,14 +61,14 @@ export function dealSpot(page, { departments = true } = {}) {
     more.href = href;
     more.append(el('span', 'deal-strip-sign', '%'), el('span', null, t('deal.seeAll')));
     strip.replaceChildren(...picks.map((deal) => dealCard(deal)), more);
-    if (!quiet) strip.scrollLeft = 0;
+    if (anew) strip.scrollLeft = 0;
   }
 
   section.appendChild(head);
   if (departments) {
     section.appendChild(departmentRow({
       active: dept,
-      onPick: (id) => { dept = id; noteSpot({ dept }); fill(); },
+      onPick: (id) => { dept = id; noteSpot({ dept }); fill({ anew: true }); },
     }));
   }
   section.appendChild(strip);

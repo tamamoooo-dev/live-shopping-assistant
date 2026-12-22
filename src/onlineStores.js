@@ -15,7 +15,7 @@ import { noonWebProvider } from './providers/noonBrowser.js';
 import { ninjaProvider } from './providers/ninja.js';
 import { hungerstationProvider } from './providers/hungerstation.js';
 import {
-  rankItems, relevance, isRelevant, isPrimaryMatch,
+  rankItems, isRelevant, isPrimaryMatch,
 } from './match.js';
 
 // The owner's order (2026-11-16): Amazon, Panda, Tamimi, Danube, Carrefour,
@@ -44,8 +44,9 @@ export const BEST_EFFORT_ONLINE_STORES = new Set(['amazon', 'noon']);
 
 export function rankOnlineResults(items, query) {
   const ranked = rankItems(items, query); // attaches _size and _rel
-  const relevant = ranked.filter((item) => isRelevant(item, query) && relevance(item, query) > 0);
-  const primary = relevant.filter((item) => isPrimaryMatch(item, query));
-  const related = relevant.filter((item) => !isPrimaryMatch(item, query));
+  const relevant = ranked.filter((item) => item._rel > 0 && isRelevant(item, query));
+  const primary = [];
+  const related = [];
+  for (const item of relevant) (isPrimaryMatch(item, query) ? primary : related).push(item);
   return { primary, related, hidden: ranked.length - relevant.length };
 }

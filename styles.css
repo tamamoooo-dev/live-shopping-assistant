@@ -3403,7 +3403,7 @@ html[lang="ar"] .watch-row.is-compact .watch-name { text-align: right; }
   width: 26px;
   height: 26px;
   margin-right: 2px;
-  border: 2px solid color-mix(in srgb, var(--muted) 55%, transparent);
+  border: 2px solid var(--line); border-color: color-mix(in srgb, var(--muted) 55%, transparent); /* the first for older browsers */
   border-radius: 50%;
   background: none;
   color: transparent;
@@ -3839,6 +3839,8 @@ html[lang="ar"] .watch-row.is-compact .watch-name { text-align: right; }
 .brand-strip .browse-brand-pill { flex: 0 0 62px; }
 .brand-orders { margin: 6px 0 4px; }
 .brand-letter { margin: 0 0 18px; }
+/* Two lines for every name, so all rows are equally tall (brandsPage.js counts on it). */
+.brand-letter .browse-brand-name { height: 2.5em; }
 .brand-letter h2 { margin: 0 2px 8px; font-size: 19px; font-weight: 900; color: var(--brand); }
 .brand-list.has-bar { display: grid; grid-template-columns: minmax(0, 1fr) 24px; gap: 0 4px; margin-right: -10px; }
 /* Halfway down the space between the find box and the tab bar; --az-room is
@@ -3881,7 +3883,7 @@ html[lang="ar"] .watch-row.is-compact .watch-name { text-align: right; }
 .browse-brand-pill:hover .browse-brand-monogram,
 .browse-brand-pill:hover .browse-brand-logo { box-shadow: var(--shadow); }
 .browse-brand-name {
-  width: 100%; text-align: center; line-height: 1.25;
+  width: calc(100% + 6px); text-align: center; line-height: 1.25; /* a little into the gap, so "Sainsbury's" stays whole */
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
   overflow: hidden; overflow-wrap: anywhere;
 }

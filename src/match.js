@@ -27,11 +27,27 @@ import { t } from './i18n.js';
 // Fold Arabic orthographic variants so "حليب" matches regardless of diacritics,
 // alef/hamza/taa-marbuta forms, or tatweel; lowercase Latin; strip punctuation.
 // Used for MATCHING only — display always uses the original name.
+//
+// One search looks at the same few hundred names many times over, once for each
+// rule, so what a text cleans to is remembered. Only the work is saved: the
+// rules themselves are the engine's (matching.js) and must stay so.
+function remembered(work, most = 6000) {
+  const known = new Map();
+  return (text) => {
+    const raw = (text || '').toString();
+    let clean = known.get(raw);
+    if (clean === undefined) {
+      if (known.size >= most) known.clear();
+      clean = work(raw);
+      known.set(raw, clean);
+    }
+    return clean;
+  };
+}
 const AR_DIACRITICS = /[ؐ-ًؚ-ٰٟۖ-ۭـ]/g; // harakat + tatweel
 
-export function normalizeText(s) {
-  return (s || '')
-    .toString()
+export const normalizeText = remembered((s) =>
+  s
     .toLowerCase()
     .replace(AR_DIACRITICS, '')
     .replace(/[أإآٱ]/g, 'ا')
@@ -44,8 +60,7 @@ export function normalizeText(s) {
     .replace(/ک/g, 'ك')
     .replace(/[^\p{L}\p{N}\s]/gu, ' ') // punctuation -> space (keeps AR + Latin letters/digits)
     .replace(/\s+/g, ' ')
-    .trim();
-}
+    .trim());
 
 // Matching-only Arabic clitic canonicalization. The definite article carries
 // no product identity, so الدجاج / والدجاج and دجاج must be the SAME token.
@@ -58,19 +73,17 @@ export function canonicalToken(token) {
   return bare.length >= 2 ? bare : t;
 }
 
-export function canonicalMatchText(text) {
+export const canonicalMatchText = remembered((text) => {
   let normalized = ` ${normalizeText(text)} `;
-  for (const group of SEARCH_WORDINGS) {
-    for (const alias of [...group].sort((a, b) => b.length - a.length)) {
-      normalized = normalized.split(` ${alias} `).join(` ${group[0]} `);
-    }
+  for (const [wording, first] of WORDING_SWAPS) {
+    if (normalized.includes(wording)) normalized = normalized.split(wording).join(first);
   }
   return normalized.trim()
     .split(' ')
     .filter(Boolean)
     .map(canonicalToken)
     .join(' ');
-}
+});
 
 // A tiny bilingual synonym bridge so an Arabic query still recognises an English
 // product name (and vice versa) for the tracked staples and a few common words.
@@ -93,6 +106,9 @@ const SEARCH_WORDINGS = [
   // Baja: Noon writes باجا, Panda and the flyers باجة (owner, 2026-12-10).
   ['باجا', 'باجه'],
 ];
+// Every wording and the first of its group, the longest of a group first.
+const WORDING_SWAPS = SEARCH_WORDINGS.flatMap((group) =>
+  [...group].sort((a, b) => b.length - a.length).map((alias) => [` ${alias} `, ` ${group[0]} `]));
 const SYNONYMS = [
   ...SEARCH_WORDINGS,
   ['milk', 'حليب', 'لبن'],
@@ -893,18 +909,21 @@ function stripSizeExpressions(hay) {
 }
 
 // The package size a query explicitly names, or null.
-export function querySize(query) {
+export const querySize = remembered((query) => {
   const sz = parseSize(query, '');
-  return sz && sz.unit ? sz : null;
-}
+  return sz && sz.unit ? Object.freeze(sz) : null;
+}, 200);
 
 // The query's LEXICAL tokens: the size expression (when present) is removed
 // before tokenizing, so matching sees only the product words. A query that is
 // ONLY a size keeps its raw tokens (never return an empty interpretation).
-export function queryTokens(query) {
+const queryWords = remembered((query) => {
   if (!querySize(query)) return tokens(query);
   const lex = tokens(stripSizeExpressions(normSize(query)));
   return lex.length ? lex : tokens(query);
+}, 200);
+export function queryTokens(query) {
+  return [...queryWords(query)];
 }
 
 // Does a parsed size CONTRADICT the query's named size? Only a confident "no":

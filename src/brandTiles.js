@@ -27,12 +27,14 @@ function brandMonogram(slug, name, small = false) {
   return m;
 }
 
+const ROOT = new URL('../', import.meta.url).href;
+
 // The generated catalogue includes sourced logos, reconstructed marks and name marks.
 export function brandIcon(slug, name, small = false) {
   const asset = BRAND_ASSETS[slug];
   if (!asset) return brandMonogram(slug, name, small);
   const img = el('img', 'browse-brand-logo' + (small ? ' is-small' : ''));
-  img.src = new URL('../' + asset.file, import.meta.url).href;
+  img.src = ROOT + asset.file;
   if (asset.background) img.style.backgroundColor = asset.background;
   if (asset.kind === 'packaging') img.classList.add('is-packaging');
   img.alt = name || slug;

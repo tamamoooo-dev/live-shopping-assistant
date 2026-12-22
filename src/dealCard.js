@@ -28,9 +28,12 @@ const TERMS_FROM = 80;
 const STORES_SHOWN = 3;
 
 // 5799 -> "5,799" · 20.95 -> "20.95" · 10 -> "10"
+// Written out: a page of cards asks for a hundred of these, and the browser's
+// own number formats are slow to start.
 export function riyals(value) {
   const n = Number(value);
-  return n.toLocaleString('en-US', Number.isInteger(n) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const [whole, halalas] = (Number.isInteger(n) ? String(n) : n.toFixed(2)).split('.');
+  return whole.replace(/\B(?=(\d{3})+$)/g, ',') + (halalas ? `.${halalas}` : '');
 }
 
 export function offerName(offer) {
