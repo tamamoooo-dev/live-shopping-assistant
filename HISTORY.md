@@ -8330,6 +8330,7 @@ was not changed. Each milestone is a tag on `main`:
 | `restore/2026-12-22-7-iphone` | 0407702 | §79 |
 | `restore/2026-12-22-8-steady` | b6c0e1f | §79, steady |
 | `restore/2026-12-23-9-searches` | d8bd13e | §79, searches |
+| `restore/2026-12-23-10-opening` | 56a2f84 | §79, the opening |
 
 Measured in headless Edge with the CPU slowed 4x, on a busy PC (noisy): search
 "milk" blocked 7.7-11.8 s in all, now 4.6-4.9 s; longest block of All brands
@@ -8439,6 +8440,25 @@ product card asks the engine one question less.
 - Tried and left out: showing the matching flyer offers of the lists on the phone
   at once. They hold only the biggest discounts (11 of 120 for "milk"), so the
   cheapest would nearly always come later and push them away.
+
+**Then: the opening (tag 10).** The app is opened many times a day, and starts again
+by itself after 45 minutes away.
+- The first screen is up before the app has started (`firstLook.js`): its markup is
+  kept, 13 KB, and the last script of `index.html` puts it over the page. The app
+  draws the real page beneath and takes the look away. Products with their pictures
+  are there after 0.44 s instead of 1.07 s (Safari's engine, in turns, middle of
+  five), the real ones as before (1.02 s). Compared pixel by pixel, both languages,
+  light and dark: the swap changes nothing. Traps on the way: cutting inside a card
+  changes its height; `align-content` on a plain block stops margins from joining;
+  pictures that were still fading in were kept invisible.
+- The script itself starts in 0.14 s instead of 0.29 s: word and brand tables are
+  built with the first word looked up, clean words skip the twelve replacements of
+  `normalizeText` (486,016 texts, no difference), and dates and plurals come from our
+  own small tables: the browser's language library costs 60-75 ms the first time
+  (an Arabic date in Safari's engine, an English one in Chrome's).
+- Grey boxes wait a quarter of a second, so nothing flickers grey any more when the
+  products are on the phone. On a new phone Browse no longer moves up a line when
+  its totals arrive.
 
 Not verified: a real iPhone. The database fix of §78 is still not deployed, so a
 list nobody has opened yet can wait 2-3 s, and longer while D1 refuses.

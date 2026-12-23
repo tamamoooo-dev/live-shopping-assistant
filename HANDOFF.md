@@ -1,6 +1,6 @@
 # Super Search — Project Handoff
 
-2026-12-22 App uplift, frontend only (HISTORY §77 to §79, live `d8bd13e`). Go
+2026-12-22 App uplift, frontend only (HISTORY §77 to §79, live `56a2f84`). Go
 back with a `restore/2026-12-22-*` tag. New rules:
 - **The owner uses the app almost only on an iPhone** (owner, 2026-12-22: "the pc
   version is not important"). Speed and looks are judged in Safari's engine at
@@ -995,6 +995,7 @@ hop), `/resolve`, `/registry/maintain`, `GET/POST /registry/review`. CORS open
 | `productCard.js` `layers.js` `viewer/sheet.js` `viewer/measure.js` | The product card over any page (the viewer's own sheet), layers and Back |
 | `engineRead.js` `knownDeals.js` `readAhead.js` | Reading the engine: kept copies (lists; the flyer offers of the last day's searches apart from them), two questions at a time, retries only while wanted; a list's top from a wider one; reading ahead |
 | `firstScreen.js` (+ a script in `index.html`) | What the app showed first last time is fetched while the app itself still loads |
+| `firstLook.js` (+ the script at the end of `index.html`, which starts the app) | The first screen of Search or Browse as it was last seen, over the page until the real one is drawn beneath it. Only a picture; same build, same language, no offer ended |
 | `pictures.js` `still.js` | A store's picture at card size, and asked for two screens before it is scrolled to; waiting for the thumb |
 | `flyerShelf.js` `flyerCards.js` `storePage.js` | Brochures: which flyer leads, small covers (made in a worker, kept, prepared ahead), the cards, a store's page |
 | `appShell.js` (+ `/sw.js`) `pageMemory.js` `place.js` `toTop.js` | Kept app, return to the same place, redraw only what changed, to the top |
