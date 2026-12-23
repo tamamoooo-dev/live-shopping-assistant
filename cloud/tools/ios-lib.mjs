@@ -8,7 +8,7 @@ function playwright() {
 export const { webkit, chromium, devices } = playwright();
 // A cloud session reaches the internet through a proxy with a certificate of its own.
 const PROXY = process.env.HTTPS_PROXY || process.env.https_proxy;
-const NET = PROXY ? { proxy: { server: PROXY, bypass: 'localhost,127.0.0.1' }, ignoreHTTPSErrors: true } : {};
+const NET = PROXY ? { proxy: { server: PROXY, bypass: 'localhost,127.0.0.1' } } : {};
 // CHROME=1: Chromium (the cloud's own Chrome) in place of Safari's engine.
 const OWN = process.env.CHROME && process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {};
 export const LIVE = 'https://tamamoooo-dev.github.io/live-shopping-assistant/';
@@ -38,10 +38,10 @@ export function watcher() {
   };
   requestAnimationFrame(look);
 }
-export async function phone(profile, { base = LIVE, ua } = {}) {
+export async function phone(profile, { base = LIVE, ua, line } = {}) {
   const d = devices['iPhone 14'];
   const engine = process.env.CHROME ? chromium : webkit;
-  const ctx = await engine.launchPersistentContext(profile, { ...d, ...NET, ...OWN, ...(process.env.DPR ? { deviceScaleFactor: Number(process.env.DPR) } : {}), ...(ua ? { userAgent: ua } : {}) });
+  const ctx = await engine.launchPersistentContext(profile, { ...d, ...NET, ...(line ? { proxy: { ...NET.proxy, server: line } } : {}), ...OWN, ...(process.env.DPR ? { deviceScaleFactor: Number(process.env.DPR) } : {}), ...(ua ? { userAgent: ua } : {}) });
   await ctx.addInitScript(watcher);
   const page = ctx.pages()[0] || await ctx.newPage();
   const log = { errors: [], engine: [], n: 0 };
