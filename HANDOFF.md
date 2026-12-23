@@ -1,6 +1,6 @@
 # Super Search — Project Handoff
 
-2026-12-22 App uplift, frontend only (HISTORY §77 to §79, live `56a2f84`). Go
+2026-12-22 App uplift, frontend only (HISTORY §77 to §79, live `ab4b0fd`). Go
 back with a `restore/2026-12-22-*` tag. New rules:
 - **The owner uses the app almost only on an iPhone** (owner, 2026-12-22: "the pc
   version is not important"). Speed and looks are judged in Safari's engine at
@@ -25,12 +25,17 @@ back with a `restore/2026-12-22-*` tag. New rules:
   flyer" as a button in it. Only Brochures and shared flyer links open the flyer.
 - **Whatever lies over a page goes through `openLayer`** (`layers.js`): one
   history entry each, so Back and Escape close the top one.
+- **A flyer fetches only what is being read**: the page, the ones beside it, and
+  small copies of what is in sight in the strip and the overview (`viewer/nav.js`).
+  Never a row of full pages with `loading=lazy`: Safari fetches all of them, and
+  the next flyer waits 10-16 s behind them. **Safari does not fetch the same broken
+  address again** unless its `src` is taken off first (`loadPicture`, `viewer/canvas.js`).
 - **A Browse list is on screen before the engine answers**: the kept copy (up to
   3 days old, ended offers left out), else its top taken from a wider list
   (`knownDeals.js`; a brand's top from its departments' lists). `readAhead.js` reads
   the likely lists while the engine is idle.
 - ⚠️ **Engine fix ready, NOT deployed** (needs the owner's OK): branch
-  `browse-fast` = `abf1e7f` in the owner's local engine repository, on
+  `browse-fast` = `0efaa04` in the owner's local engine repository, on
   `58508a4`. Until then about three Browse lists use up D1's ten-second allowance
   and it refuses the next ones; a first visit can wait 5-8 s.
 - **The app is kept on the device** (`sw.js` + `src/appShell.js`); off switch:
@@ -997,7 +1002,8 @@ hop), `/resolve`, `/registry/maintain`, `GET/POST /registry/review`. CORS open
 | `firstScreen.js` (+ a script in `index.html`) | What the app showed first last time is fetched while the app itself still loads |
 | `firstLook.js` (+ the script at the end of `index.html`, which starts the app) | The first screen of Search or Browse as it was last seen, over the page until the real one is drawn beneath it. Only a picture; same build, same language, no offer ended |
 | `pictures.js` `still.js` | A store's picture at card size, and asked for two screens before it is scrolled to; waiting for the thumb |
-| `flyerShelf.js` `flyerCards.js` `storePage.js` | Brochures: which flyer leads, small covers (made in a worker, kept, prepared ahead), the cards, a store's page |
+| `flyerShelf.js` `flyerCards.js` `storePage.js` | Brochures: which flyer leads, small covers and inner pages (made in a worker, kept on a shelf each: `lsa-covers-v1` 240, `lsa-pages-v1` 400; covers prepared ahead), the cards, a store's page |
+| `viewer/index.js` `viewer/canvas.js` `viewer/nav.js` | The flyer viewer: the cover standing in until the page is there; pages, swipes and zoom (a page that broke off is asked for again); the strip and the overview, which draw what is in sight, three at a time and not while pages are turned |
 | `appShell.js` (+ `/sw.js`) `pageMemory.js` `place.js` `toTop.js` | Kept app, return to the same place, redraw only what changed, to the top |
 | `match.js` | **Matching mirror** (rule 2): normalize, synonyms, families (3 tiers: derived > base > produce — fresh-produce nouns are flavour/ingredient modifiers, so "حليب فراولة"/"Strawberry Milk" stay milk), types, `parseSize` (w/ `src` count-trust marker), **`querySize`/`queryTokens`** (size-aware queries, rule 9), relevance, `sameProduct` equivalence, `matchStage`/`queryTokenPresence` (Search-Roadmap stages + SIZE CAP, rule 9 — directional flavour markers: Arabic بنكهة/بطعم/برائحة precede the flavour word, English flavoured/scented follow it), **`JOURNEY_POLICY` + `resolveJourneyPool`** (rule 10 — the shared gate ladder every comparison-shaped feature runs) |
 | `compare.js` | Comparison engine: bilingual flyer listings, **the SHARED gate ladder at the 'summary' tier** (rules 9+10 — stage band → family → type → fresh, excluded counts surfaced), coverage admission, **product-identity lock** (Summary-only policy: anchor = highest-relevance listing; others must cover ⊇ its matched query tokens), best-value w/ median outlier guard, per-variant history verdict |

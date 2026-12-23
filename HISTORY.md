@@ -8331,6 +8331,7 @@ was not changed. Each milestone is a tag on `main`:
 | `restore/2026-12-22-8-steady` | b6c0e1f | §79, steady |
 | `restore/2026-12-23-9-searches` | d8bd13e | §79, searches |
 | `restore/2026-12-23-10-opening` | 56a2f84 | §79, the opening |
+| `restore/2026-12-24-11-flyers` (until the PC makes it: branch `restore-11-flyers`) | ab4b0fd | §79, flyers |
 
 Measured in headless Edge with the CPU slowed 4x, on a busy PC (noisy): search
 "milk" blocked 7.7-11.8 s in all, now 4.6-4.9 s; longest block of All brands
@@ -8460,5 +8461,44 @@ by itself after 45 minutes away.
   products are on the phone. On a new phone Browse no longer moves up a line when
   its totals arrive.
 
-Not verified: a real iPhone. The database fix of §78 is still not deployed, so a
+**Then: flyers (tag 11).** The strip of small pages and the overview showed the
+full-size pages, 180 KB each, with `loading=lazy`. Safari fetched all of them when a
+flyer opened (99 pages, 18 MB), and the next flyer waited behind them.
+- Only what is in sight is drawn, from small copies made on the phone: at most three
+  at a time, after the page itself, and not until 0.8 s after a page turn. They have
+  a shelf of their own, so a long flyer does not push the covers out.
+- The cover that was tapped stands in until the page is there. It lies in the page's
+  own place: it can be swiped past and pulled down at once.
+- The first page is asked for by its name, without waiting for the flyer's list.
+
+Safari's engine on a phone's line (8 Mbit/s, 50 ms), from the cloud, live version
+before / after in turns:
+
+| | before | after |
+|---|---|---|
+| something to look at (middle of 8) | 0.86 s | 0.26 s |
+| the page itself | 0.86 s | 0.71 s |
+| products to tap | 3.0 s | 2.5 s |
+| the first page turn | 0.55 s | 0.33 s |
+| the next flyers, one after the other | 9.9-15.9 s | 0.5-0.7 s |
+| fetched for four flyers, two turns each | 43 MB | 7 MB |
+
+Old faults found on the way, there since the viewer was rebuilt, now fixed:
+- The overview of all pages (a tap on "1 / 114") could not be used. It lay inside the
+  bottom bar, 78 points high, and its rows were pressed into each other. Back closed
+  the whole flyer. It covers the viewer now, with a layer of its own, and has a plain
+  background instead of a blur.
+- A page whose download broke off stayed empty for good and could not be swiped past.
+  It is asked for again, for about a minute. Safari does not fetch the same broken
+  address again unless its `src` is taken off first; Chromium does.
+- The marks of a page that was not there yet lay in a heap in its corner, under
+  "12 products on this page". They wait for the page.
+- "99 pages" and "8 products on this page" had the number on the wrong side in Arabic.
+
+Traps on the way: the cover standing in was counted as the page being readable; the
+cloud's own line is so fast that both versions look alike; a slow line made with one
+timer for each piece of data lets two pieces change places, and the connection hangs.
+
+Not verified: a real iPhone, and a real PDF flyer (none this week; one was made up
+for the check). The database fix of §78 is still not deployed, so a
 list nobody has opened yet can wait 2-3 s, and longer while D1 refuses.
