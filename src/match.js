@@ -44,10 +44,13 @@ function remembered(work, most = 6000) {
     return clean;
   };
 }
+// Letters no rule below changes, one space between words: nothing to clean. Most
+// words are like that, and the twelve steps below are slow in Safari's engine.
+const CLEAN = /^[a-z0-9\u0621\u0627\u0628\u062A-\u063A\u0641-\u0648\u064A]+(?: [a-z0-9\u0621\u0627\u0628\u062A-\u063A\u0641-\u0648\u064A]+)*$/;
 const AR_DIACRITICS = /[ؐ-ًؚ-ٰٟۖ-ۭـ]/g; // harakat + tatweel
 
 export const normalizeText = remembered((s) =>
-  s
+  CLEAN.test(s) ? s : s
     .toLowerCase()
     .replace(AR_DIACRITICS, '')
     .replace(/[أإآٱ]/g, 'ا')
@@ -218,19 +221,23 @@ const SYNONYMS = [
   ['spinach', 'سبانخ'],
   ['okra', 'باميه'],
 ];
-const SYN_INDEX = (() => {
-  const m = new Map();
-  for (const group of SYNONYMS) {
-    const norm = [...new Set(group.map(canonicalToken))];
-    for (const t of norm) m.set(t, norm);
+// Built with the first word looked up: an opening needs none of it.
+let synonyms = null;
+function synonymsOf(canonical) {
+  if (!synonyms) {
+    synonyms = new Map();
+    for (const group of SYNONYMS) {
+      const norm = [...new Set(group.map(canonicalToken))];
+      for (const t of norm) synonyms.set(t, norm);
+    }
   }
-  return m;
-})();
+  return synonyms.get(canonical);
+}
 
 // Expand a query token to its bilingual synonyms (normalized), including itself.
 export function expandToken(tok) {
   const canonical = canonicalToken(tok);
-  return SYN_INDEX.get(canonical) || [canonical];
+  return synonymsOf(canonical) || [canonical];
 }
 
 export function tokens(s) {

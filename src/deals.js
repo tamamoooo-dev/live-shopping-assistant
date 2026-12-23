@@ -155,14 +155,14 @@ export function dealStores(deal) {
 // push the groceries out; then the next best, at most `cap` per department.
 // Shown biggest discount first.
 export function spotlight(deals, count = 12, cap = 2) {
-  const good = deals.filter((d) => d.lead.imageUrl && words(d.lead.name || d.lead.nameAr).length >= 2);
+  const good = (d) => d.lead.imageUrl && words(d.lead.name || d.lead.nameAr).length >= 2;
   const picked = new Set();
   const perDept = new Map();
   const take = (limit) => {
-    for (const deal of good) {
+    for (const deal of deals) {
       if (picked.size >= count) return;
       const dept = deal.lead.dept || 'more';
-      if (picked.has(deal) || (perDept.get(dept) || 0) >= limit) continue;
+      if (picked.has(deal) || (perDept.get(dept) || 0) >= limit || !good(deal)) continue;
       picked.add(deal);
       perDept.set(dept, (perDept.get(dept) || 0) + 1);
     }

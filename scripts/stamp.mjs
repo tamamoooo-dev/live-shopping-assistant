@@ -137,7 +137,7 @@ export function versionBlock(root = ROOT, build = '') {
     `  <meta name="logos" content="${version(root, LOGOS)}" />`,
     `  <link rel="stylesheet" href="${at('styles.css')}" />`,
     `  <script type="importmap">{"imports":{\n${map}\n  }}</script>`,
-    `  <script type="module" src="${at('dist/app.js')}"></script>`,
+    `  <link rel="modulepreload" href="${at('dist/app.js')}" />`, // started at the end of the page
     `  ${END}`,
   ].join('\n');
 }

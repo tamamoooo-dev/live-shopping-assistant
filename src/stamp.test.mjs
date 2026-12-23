@@ -28,7 +28,7 @@ for (const file of listModules(root)) {
 assert.deepEqual(problems, []);
 
 const block = versionBlock(root);
-assert.ok(block.indexOf('importmap') < block.indexOf('type="module"'), 'browsers ignore a map that comes after a module');
+assert.ok(block.indexOf('importmap') < block.indexOf('modulepreload'), 'browsers ignore a map that comes after a module');
 // sw.js keeps the files it finds in the page this way, and nothing else.
 const files = [...block.matchAll(/"(\.\/[^"?]+\.(?:js|css)\?v=[0-9a-f]{10})"/g)].map((m) => m[1].split('?')[0]).sort();
 assert.deepEqual(files, ['./dist/app.js', './dist/knowledgeWorker.js', './styles.css']);

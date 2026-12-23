@@ -24,6 +24,7 @@ import { arrive, settleAt, spotKey, samePlace } from './pageMemory.js';
 import { initToTop } from './toTop.js';
 import { startAppShell } from './appShell.js';
 import { readBrowseAhead, readFlyersAhead } from './readAhead.js';
+import { liftLook } from './firstLook.js';
 
 /* --- the router ---------------------------------------------------------------------- */
 
@@ -34,8 +35,10 @@ const pageOf = (hash) => PAGES.find((name) => hash.startsWith(`#/${name}`)) || '
 const left = new Map(); // page -> the address and place the shopper left it at
 const leave = (hash) => left.set(pageOf(hash), { hash, spot: spotKey() });
 
+let opened = false; // the first screen is up
 function route() {
   const back = arrive();
+  if (opened) liftLook();
   const name = pageOf(location.hash);
   for (const [id, page] of pages) page.hidden = id !== name;
   document.title = t(`title.${name}`);
@@ -45,7 +48,8 @@ function route() {
     if (active) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
-  if (!back) window.scrollTo(0, 0);
+  if (!back && opened) window.scrollTo(0, 0); // an app just opened is at its top
+  opened = true;
   if (name === 'search') openSearch(back);
   if (name === 'browse') initBrowsePage(back); // re-renders per sub-route hash
   if (name === 'brochures') initBrochuresPage(back); // the list is built once and refreshed

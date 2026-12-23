@@ -27,6 +27,7 @@ let box = null;
 //   onSearch(q)  makes a search
 //   onClear()    forgets the last searches -> a way to bring them back
 //   live()       whether this page is on screen
+// -> a promise of the last day its offers are good for, once all of it is there
 export function drawSearchHome(host, page) {
   if (!box) {
     box = {
@@ -35,10 +36,16 @@ export function drawSearchHome(host, page) {
     };
     host.replaceChildren(box.hero, box.recent, box.brands, box.deals, box.flyers, box.about);
   }
+  box.page = page;
   drawRecent(page.recent, page);
-  drawBrands();
-  drawDeals(page);
-  drawFlyers();
+  return Promise.all([drawDeals(page), drawBrands(), drawFlyers()]).then(([until]) => until);
+}
+
+// The row of last searches as it is now, for the look kept of this page.
+export function recentRow(recent) {
+  if (!box || !recent.length) return null;
+  drawRecent(recent, box.page);
+  return box.recent;
 }
 
 /* --- a first visit -------------------------------------------------------------------- */
@@ -119,10 +126,13 @@ async function drawBrands() {
 
 function drawDeals(page) {
   const stores = myStores().join();
-  if (box.deals.firstChild && box.dealsFor === stores && Date.now() - box.dealsAt < DEALS_FOR) return;
+  if (box.deals.firstChild && box.dealsFor === stores && Date.now() - box.dealsAt < DEALS_FOR) return box.dealsDrawn;
   box.dealsAt = Date.now();
   box.dealsFor = stores;
-  box.deals.replaceChildren(dealSpot({ live: page.live }, { departments: false }));
+  box.dealsDrawn = new Promise((onDrawn) => {
+    box.deals.replaceChildren(dealSpot({ live: page.live, onDrawn }, { departments: false }));
+  });
+  return box.dealsDrawn;
 }
 
 /* --- new flyers -------------------------------------------------------------------------------- */

@@ -1941,11 +1941,10 @@ export function t(key, params) {
 // (`.one` / `.other`; Arabic also has `.two`, `.few` for 3–10 and `.many` for
 // 11–99, where a text defines them), else `${key}.other`, and always exposes
 // `count` to the template. Falls back to the bare key if no variant exists.
-const pluralRules = new Intl.PluralRules(current);
 export function tn(key, count, params = {}) {
   const merged = { ...params, count };
   const table = STRINGS[current] || STRINGS.en;
-  const form = `${key}.${pluralRules.select(count)}`;
+  const form = `${key}.${pluralForm(current, count)}`;
   if (table[form] != null) return t(form, merged);
   const other = `${key}.other`;
   if (table[other] != null || STRINGS.en[other] != null) return t(other, merged);
@@ -1955,16 +1954,30 @@ export function tn(key, count, params = {}) {
 // A day in the app's language ("22 Dec"), the year only when it is not this one
 // or `withYear` asks for it. Always the Gregorian day with plain digits, as the
 // flyers print it: left to itself, a phone set to Saudi Arabia writes Hijri.
-const dayFormats = new Map(); // making one is slow, and a page of cards asks for hundreds
 export function dayText(iso, withYear = false) {
   const d = iso ? new Date(iso) : null;
   if (!d || Number.isNaN(d.getTime())) return '';
-  const year = withYear || d.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined;
-  const kind = `${current} ${year}`;
-  if (!dayFormats.has(kind)) {
-    dayFormats.set(kind, new Intl.DateTimeFormat(current === 'ar' ? 'ar-u-ca-gregory-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', year }));
-  }
-  return dayFormats.get(kind).format(d);
+  const year = d.getFullYear();
+  const day = `${d.getDate()} ${MONTHS[current][d.getMonth()]}`;
+  return withYear || year !== new Date().getFullYear() ? `${day} ${year}` : day;
+}
+
+// Months and plurals as the browser writes them (i18n.test.mjs compares). Asking the
+// browser itself loads its language library in the middle of the first drawing:
+// 60-75 ms for an Arabic date in Safari's engine, the same for an English one in
+// Chrome's.
+const MONTHS = {
+  en: 'Jan Feb Mar Apr May Jun Jul Aug Sept Oct Nov Dec'.split(' '),
+  ar: 'يناير فبراير مارس أبريل مايو يونيو يوليو أغسطس سبتمبر أكتوبر نوفمبر ديسمبر'.split(' '),
+};
+export function pluralForm(lang, count) {
+  const n = Math.abs(Number(count));
+  if (lang !== 'ar') return n === 1 ? 'one' : 'other';
+  if (!Number.isInteger(n)) return 'other';
+  if (n < 3) return ['zero', 'one', 'two'][n];
+  const rest = n % 100;
+  if (rest < 3) return 'other';
+  return rest < 11 ? 'few' : 'many';
 }
 
 // Persist the choice and reload so every view re-renders through this layer.

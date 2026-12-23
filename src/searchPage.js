@@ -21,9 +21,10 @@ import { warmBrands, brandSuggestions, showBrandHint } from './brandHint.js';
 import { searchOffers, storeLabel } from './brochure.js';
 import { localToday } from './deals.js';
 import { forgetSearches } from './engineRead.js';
+import { startPage, keepBars, mendLook } from './firstLook.js';
 import { flyerListing } from './compare.js';
 import { createMarketplace } from './marketplace.js';
-import { drawSearchHome } from './searchHome.js';
+import { drawSearchHome, recentRow } from './searchHome.js';
 import { t, tn } from './i18n.js';
 import { BROCHURES_SOURCE_ID, splitSearchSources } from './searchSources.js';
 import {
@@ -59,6 +60,7 @@ const input = $('search-input');
 const button = $('search-button');
 const status = $('status');
 const results = $('results');
+const page = $('page-search');
 const home = $('home');
 const chipsWrap = $('store-chips');
 const chipAll = $('chip-all');
@@ -143,7 +145,8 @@ function openHome() {
     setBusy(false);
   }
   home.hidden = false;
-  drawSearchHome(home, {
+  const live = () => !home.hidden && !page.hidden;
+  startPage('search', page, drawSearchHome(home, {
     recent: recentSearches(),
     onSearch: searchFor,
     onClear: () => {
@@ -153,8 +156,16 @@ function openHome() {
       return () => memory.set('recent', before);
     },
     live: () => !home.hidden,
-  });
+  }), live);
 }
+
+// Left with a search on the page: the look kept of the start page learns of it.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) return;
+  keepBars();
+  const row = home.hidden && recentRow(recentSearches());
+  if (row) mendLook('search', '.home-recent', row);
+});
 
 // A search made here: typed, or tapped in the lists of this page.
 export function searchFor(text) {

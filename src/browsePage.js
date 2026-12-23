@@ -40,6 +40,7 @@ import { noteBrandOpened } from './myBrands.js';
 import { createFinder } from './finder.js';
 import { ICONS } from './uiIcons.js';
 import { noteSpot } from './pageMemory.js';
+import { startPage } from './firstLook.js';
 import { toast } from './toast.js';
 import { t } from './i18n.js';
 
@@ -92,7 +93,7 @@ function setAddress(hash) {
 function renderHome(host, page) {
   const hero = el('div', 'browse-hero');
   hero.appendChild(el('h1', null, t('browse.title')));
-  const lead = el('p', 'browse-lead', t('browse.lead'));
+  const lead = el('p', 'browse-lead', '\u00a0'); // its line is there from the start
   hero.appendChild(lead);
   // Everything below the find box steps aside while something is typed in it.
   const body = el('div');
@@ -101,7 +102,7 @@ function renderHome(host, page) {
     start: page.back?.q || '',
     onText: (text) => { body.hidden = Boolean(text); noteSpot({ q: text }); },
   });
-  body.appendChild(dealSpot(page));
+  const strip = new Promise((onDrawn) => { body.appendChild(dealSpot({ ...page, onDrawn })); });
   host.append(hero, finder.box, finder.found, body);
 
   // Departments are drawn at once; their counts arrive with the summary.
@@ -139,9 +140,11 @@ function renderHome(host, page) {
     }
     brands.replaceChildren(homeBrands(summary.brands || []));
   };
-  loadBrowseSummary({ onFresh: (summary) => { if (page.live()) paint(summary); } }).then((summary) => {
+  const rest = loadBrowseSummary({ onFresh: (summary) => { if (page.live()) paint(summary); } }).then((summary) => {
     if (page.live() && summary) paint(summary);
+    if (!summary?.totals) lead.textContent = t('browse.lead');
   });
+  startPage('browse', host.parentNode, Promise.all([strip, rest]).then(([until]) => until), page.live);
 }
 
 /* --- the biggest discounts -------------------------------------------------------- */

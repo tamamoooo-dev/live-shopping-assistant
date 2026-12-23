@@ -17,7 +17,8 @@ import { t } from './i18n.js';
 const STRIP = 12; // cards
 const FIRST = 4; // placeholders, or known deals and placeholders, while it is read
 
-//   page          { live(), back }
+//   page          { live(), back, onDrawn(until) }: `until` is the last day all of
+//                 them are good for, '' when there are none to show
 //   departments   whether to show the department row
 export function dealSpot(page, { departments = true } = {}) {
   const section = el('section', 'deal-spot');
@@ -81,6 +82,8 @@ export function dealSpot(page, { departments = true } = {}) {
       for (const card of waiting()) card.remove();
       return;
     }
+    if (picks.length) draw(picks, stores);
+    page.onDrawn?.(picks.map(({ lead }) => lead.validTo || '').filter(Boolean).sort()[0] || '');
     if (!picks.length) {
       const note = el('div', 'browse-empty', t(failed ? 'browse.unavailable' : stores.length ? 'stores.none' : 'browse.empty'));
       if (failed) {
@@ -90,9 +93,7 @@ export function dealSpot(page, { departments = true } = {}) {
         note.appendChild(again);
       }
       strip.replaceChildren(note);
-      return;
     }
-    draw(picks, stores);
   }
 
   section.appendChild(head);

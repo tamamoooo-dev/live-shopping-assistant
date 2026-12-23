@@ -69,15 +69,15 @@
   <link rel="preconnect" href="https://cdn.d4donline.com" />
 
   <!-- versions:start (written by scripts/stamp.mjs, not by hand) -->
-  <meta name="build" content="ac9e86783a" />
+  <meta name="build" content="42706bc64c" />
   <meta name="logos" content="09c343d955" />
-  <link rel="stylesheet" href="./styles.css?v=fb785fa404" />
+  <link rel="stylesheet" href="./styles.css?v=fec7144e4c" />
   <script type="importmap">{"imports":{
     "./data/brochure-suggestions.json.gz":"./data/brochure-suggestions.json.gz?v=7c32df515e",
     "./data/brochure-knowledge.json.gz":"./data/brochure-knowledge.json.gz?v=498f9666f6",
-    "./dist/knowledgeWorker.js":"./dist/knowledgeWorker.js?v=5e92dda449"
+    "./dist/knowledgeWorker.js":"./dist/knowledgeWorker.js?v=65c2370090"
   }}</script>
-  <script type="module" src="./dist/app.js?v=84223e54c2"></script>
+  <link rel="modulepreload" href="./dist/app.js?v=e53fe95061" />
   <!-- versions:end -->
 </head>
 <body>
@@ -223,5 +223,54 @@
     </a>
   </nav>
 
+  <script>
+    // The app starts here. Before that its first screen comes up as it was last seen:
+    // a picture over the page, kept and taken away by src/firstLook.js.
+    (function () {
+      var begun = false;
+      function start() {
+        if (begun) return;
+        begun = true;
+        var app = document.createElement('script');
+        app.type = 'module';
+        app.src = document.querySelector('link[rel="modulepreload"]').href;
+        document.head.appendChild(app);
+      }
+      try {
+        var page = { '': 'search', '#/search': 'search', '#/browse': 'browse' }[location.hash];
+        var look = page && JSON.parse(localStorage.getItem('lsa.look.' + page));
+        if (!look || document.hidden || Date.now() > look.until || look.lang !== localStorage.getItem('lsa.lang')
+          || look.build !== document.querySelector('meta[name="build"]').content) return start();
+        // A reload returns to the place it was left at (src/pageMemory.js).
+        var spots = new Map(JSON.parse(sessionStorage.getItem('lsa.spots.v1') || '[]'));
+        var left = spots.get((history.state || {}).spot) || {};
+        if (left.y > 4 || left.q || left.dept) return start();
+
+        var root = document.documentElement;
+        root.lang = look.lang || root.lang;
+        (JSON.parse(localStorage.getItem('lsa.look.bars')) || []).forEach(function (html, i) {
+          document.querySelector(['.topbar', '.tabbar'][i]).innerHTML = html;
+        });
+        document.querySelectorAll('[data-nav]').forEach(function (link) {
+          link.classList.toggle('is-active', link.dataset.nav === page);
+        });
+        var box = document.createElement('div');
+        box.className = 'main first-look';
+        box.inert = true;
+        box.setAttribute('aria-hidden', 'true');
+        box.innerHTML = look.html;
+        document.body.insertBefore(box, document.getElementById('main'));
+        root.classList.add('has-look');
+        window.lsaLook = function () {
+          box.remove();
+          root.classList.remove('has-look');
+        };
+        document.addEventListener('focusin', window.lsaLook, { once: true });
+        setTimeout(window.lsaLook, 6000);
+        requestAnimationFrame(function () { setTimeout(start, 0); });
+        setTimeout(start, 250);
+      } catch (x) { start(); }
+    })();
+  </script>
 </body>
 </html>

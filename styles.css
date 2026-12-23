@@ -106,6 +106,10 @@ button { font-family: inherit; }
 @keyframes waiting {
   50% { opacity: 0.5; }
 }
+/* Grey boxes say "this takes a moment", so they wait a quarter of a second: what the
+   phone already has is there by then, and nothing flickers grey before it. */
+@keyframes late { from { visibility: hidden; } }
+.skeleton-card, .deal.is-skeleton { animation: late 1ms 250ms backwards; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -284,6 +288,13 @@ button { font-family: inherit; }
 .page-head h1 { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.4px; }
 .page-head p { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
 
+/* The first screen as it was last seen, over the page while the app starts
+   (firstLook.js). */
+.first-look { position: absolute; left: 0; right: 0; pointer-events: none; }
+.first-look * { animation: none !important; transition: none !important; }
+.first-look img { opacity: 1 !important; }
+.has-look #main { opacity: 0; }
+
 /* ==========================================================================
    Live Search
    ========================================================================== */
@@ -444,7 +455,7 @@ button { font-family: inherit; }
 .skeleton-card .sk-line:last-child { width: 55%; margin-bottom: 14px; }
 .sk {
   background: var(--surface-3);
-  animation: waiting 1.4s ease-in-out infinite;
+  animation: late 1ms 250ms backwards, waiting 1.4s ease-in-out infinite;
 }
 
 /* Product card — one compact idiom for every source (marketplace.js):
@@ -1149,7 +1160,7 @@ button.flyer-cover:active, a.flyer-cover:active { transform: scale(0.97); }
 .flyer-cover img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; animation: flyer-in 0.2s ease; }
 @keyframes flyer-in { from { opacity: 0; } }
 .flyer-cover.is-waiting { background: var(--surface-2); }
-.flyer-cover.is-loading { background: var(--surface-3); animation: waiting 1.4s ease-in-out infinite; }
+.flyer-cover.is-loading { background: var(--surface-3); animation: late 1ms 250ms backwards, waiting 1.4s ease-in-out infinite; }
 .flyer-cover.is-ended img { filter: grayscale(0.85); opacity: 0.8; }
 .flyer-cover .card-days, .flyer-new, .flyer-pages { position: absolute; font-size: 10.5px; font-weight: 800; line-height: 1; padding: 5px 7px; border-radius: var(--pill); }
 .flyer-cover .card-days { left: 6px; top: 6px; background: var(--surface); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22); }
