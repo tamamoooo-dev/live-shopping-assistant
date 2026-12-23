@@ -200,9 +200,9 @@ function inTurn(job) {
 const pageAt = async (b, n) => (await loadBrochurePages(b))?.pages[n] || '';
 // The first page goes by this name in 94 of 95 flyers (2026-12-22). Asked for by
 // name it need not wait for the flyer's own list; the others are looked up there.
-const FIRST_PAGE = 'page00.webp';
+export const firstPage = (b) => assetUrl(`brochures/${b.storageKey}/page00.webp`);
 async function fetchPage(b, n) {
-  let res = n ? null : await fetch(assetUrl(`brochures/${b.storageKey}/${FIRST_PAGE}`)).catch(() => null);
+  let res = n ? null : await fetch(firstPage(b)).catch(() => null);
   if (!res?.ok) {
     const page = await pageAt(b, n);
     res = page ? await fetch(page) : null;

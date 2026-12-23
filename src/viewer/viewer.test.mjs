@@ -10,6 +10,7 @@ import {
   fitSize, centered, bounds, clamp, zoomAt, pinchZoom, pointToFraction, centerOnRect, paneFit,
 } from './transform.js';
 import { buildSequence, startIndexFor } from './zoomMode.js';
+import { loadPicture } from './canvas.js';
 import { createSpotLayer, spotForOffer } from './hotspots.js';
 import { rememberPosition, recallPosition } from './state.js';
 import { structureOfferName } from './productName.js';
@@ -788,6 +789,204 @@ function recordingHandlers(log) {
   ok('this week below every record IS the lowest recorded', near.history.lowest.store === undefined || near.history.lowest.price === 7.99);
   ok('the printed discount is not repeated as an insight (the card shows it)', !near.lines.some((l) => l.icon === '🔥'));
   console.log('price history: same size only ✅');
+}
+
+/* --- the small pages: strip and overview (nav.js) --------------------------------------- */
+// A page is 180 KB: only the ones in sight are made, few at a time, and never in
+// the way of the page being read.
+{
+  const kept = ['document', 'window', 'history', 'Image', 'IntersectionObserver', 'requestAnimationFrame', 'setTimeout', 'clearTimeout']
+    .map((name) => [name, globalThis[name]]);
+  const realTimeout = globalThis.setTimeout;
+  const settle = () => new Promise((done) => { realTimeout(done, 0); });
+
+  const node = (tag) => {
+    const heard = {};
+    const n = {
+      tag, children: [], parent: null, className: '', dataset: {}, style: { setProperty() {} },
+      classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+      setAttribute() {}, focus() {}, scrollIntoView() {},
+      append(...more) { for (const c of more) { c.parent = n; n.children.push(c); } },
+      prepend(c) { c.parent = n; n.children.unshift(c); },
+      remove() { n.parent?.children.splice(n.parent.children.indexOf(n), 1); n.parent = null; },
+      addEventListener(name, fn) { heard[name] = fn; },
+      click() { heard.click?.(); },
+      querySelector: (what) => n.children.find((c) => c.tag === what) || null,
+    };
+    n.appendChild = n.append;
+    return n;
+  };
+  const timers = new Map();
+  let timer = 0;
+  const watchers = [];
+  let popped = () => {};
+  const entries = [null];
+  Object.assign(globalThis, {
+    document: { createElement: node, documentElement: node('html'), addEventListener() {} },
+    window: { innerWidth: 390, addEventListener(name, fn) { if (name === 'popstate') popped = fn; } },
+    history: {
+      get state() { return entries.at(-1); },
+      pushState(state) { entries.push(state); },
+      replaceState(state) { entries[entries.length - 1] = state; },
+      go(by) { entries.splice(by); popped(); },
+    },
+    Image: function Image() { return node('img'); },
+    requestAnimationFrame: (fn) => fn(),
+    setTimeout: (fn, ms) => { timer += 1; timers.set(timer, { fn, ms }); return timer; },
+    clearTimeout: (id) => { timers.delete(id); },
+    IntersectionObserver: class {
+      constructor(tell, { root }) { this.seen = new Set(); this.tell = tell; this.root = root; watchers.push(this); }
+      observe(n) { this.seen.add(n); }
+      unobserve(n) { this.seen.delete(n); }
+      disconnect() { this.seen.clear(); }
+      show(from, to, isIntersecting = true) {
+        this.tell(this.root.children.slice(from, to + 1).filter((n) => this.seen.has(n)).map((target) => ({ target, isIntersecting })));
+        return settle();
+      }
+    },
+  });
+  const pass800 = async () => {
+    for (const [id, { fn, ms }] of [...timers]) if (ms === 800) { timers.delete(id); fn(); }
+    await settle();
+  };
+
+  const { createNav } = await import('./nav.js');
+  // A flyer of 99 pages. What is made waits until the test lets it be ready.
+  function flyer(held = []) {
+    watchers.length = 0;
+    timers.clear();
+    const made = [];
+    const jumps = [];
+    const ready = new Map();
+    const root = node('div');
+    const nav = createNav(root, Array(99).fill({}), {
+      onJump: (i) => jumps.push(i),
+      smallPage: async (i, { heldOnly } = {}) => {
+        if (held.includes(i)) return `held-${i}`;
+        if (heldOnly) return '';
+        made.push(i);
+        return new Promise((done) => { ready.set(i, () => { ready.delete(i); done(`made-${i}`); return settle(); }); });
+      },
+    });
+    const pictures = (box) => box.children.flatMap((b, i) => (b.querySelector('img') ? [i] : []));
+    return { nav, root, made, jumps, ready, pictures, strip: watchers[0] };
+  }
+  const is = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+  {
+    const f = flyer([0, 2]);
+    ok('a flyer opened: nothing made for its 99 pages', f.made.length === 0);
+    await f.strip.show(0, 9);
+    ok('copies on the phone are drawn at once', is(f.pictures(f.nav.strip), [0, 2]));
+    ok('nothing is made before the first page is there', f.made.length === 0);
+    f.nav.setPage(0); // the opening page is no page turn
+    f.nav.begin();
+    ok('then three at a time', is(f.made, [1, 3, 4]));
+    await f.ready.get(3)();
+    ok('the next one when one is done', is(f.made, [1, 3, 4, 5]) && is(f.pictures(f.nav.strip), [0, 2, 3]));
+
+    f.nav.setPage(1);
+    await f.ready.get(1)();
+    await f.ready.get(4)();
+    ok('while pages are turned nothing new is made', is(f.made, [1, 3, 4, 5]));
+    f.nav.begin(); // the page beside the new one is ready
+    ok('also when the page beside it is ready', is(f.made, [1, 3, 4, 5]));
+    ok('what was on its way is still drawn', is(f.pictures(f.nav.strip), [0, 1, 2, 3, 4]));
+    f.nav.setPage(2);
+    ok('another turn starts the wait again', [...timers.values()].filter((x) => x.ms === 800).length === 1);
+    await f.strip.show(6, 7, false); // passed by
+    await pass800();
+    ok('after it: the rest, without what has gone out of sight', is(f.made, [1, 3, 4, 5, 8, 9]));
+    ok('only what is in sight was ever made', Math.max(...f.made) === 9);
+    for (const go of [...f.ready.values()]) await go();
+    const before = f.made.length;
+    await f.strip.show(0, 5, false);
+    await f.strip.show(0, 5);
+    ok('a picture that is there is not made again', f.made.length === before);
+  }
+  {
+    const f = flyer();
+    await f.strip.show(0, 9);
+    f.nav.begin();
+    f.nav.setPage(1);
+    f.nav.indicator.click();
+    const [, cells] = f.root.children[0].children;
+    ok('the overview covers the viewer, a cell for each page', cells.children.length === 99);
+    f.made.length = 0;
+    for (const go of [...f.ready.values()]) await go();
+    await watchers[1].show(0, 14);
+    ok('its pictures do not wait for the page turn', f.made.length === 3);
+    let gone = 0;
+    for (const { fn, ms } of timers.values()) if (ms === 180) fn();
+    ok('it stays until it is closed', f.root.children.length === 1);
+    history.go(-1); // the phone's Back
+    for (const { fn, ms } of timers.values()) if (ms === 180) { gone += 1; fn(); }
+    ok('Back closes the overview, and only that', gone === 1 && f.root.children.length === 0 && entries.length === 1);
+    timers.clear();
+    f.nav.indicator.click();
+    f.root.children[0].children[1].children[40].click();
+    ok('a tap leaves nothing behind in the history', entries.length === 1);
+    ok('a tap goes to that page', is(f.jumps, [40]));
+    const before = f.made.length;
+    for (const go of [...f.ready.values()]) await go();
+    ok('the closed overview makes no more of its pages', f.made.slice(before).every((i) => i < 10));
+  }
+  {
+    const f = flyer();
+    await f.strip.show(0, 9);
+    f.nav.begin();
+    const before = f.made.length;
+    f.nav.destroy();
+    for (const go of [...f.ready.values()]) await go();
+    f.nav.begin(); // the timer of index.js
+    await pass800();
+    ok('a closed flyer makes nothing more', f.made.length === before);
+    ok('and draws nothing more', f.pictures(f.nav.strip).length === 0);
+  }
+  for (const [name, was] of kept) if (was === undefined) delete globalThis[name]; else globalThis[name] = was;
+  console.log('small pages: in sight, three at a time, out of the way ✅');
+}
+
+/* --- a page whose download broke off (canvas.js) ------------------------------------------ */
+{
+  const realTimeout = globalThis.setTimeout;
+  const waits = [];
+  globalThis.setTimeout = (fn, ms) => { waits.push(ms); return realTimeout(fn, 0); };
+  // Breaks off `lost` times, then comes.
+  const page = (lost, { undecoded = false } = {}) => {
+    const img = {
+      asked: 0, complete: false, naturalWidth: 0, held: '',
+      // As Safari has it: the address of a broken picture is not fetched again.
+      set src(address) { if (address !== img.held) img.asked += 1; img.held = address; },
+      removeAttribute() { img.held = ''; },
+      decode: async () => {
+        img.complete = true;
+        if (img.asked > lost) img.naturalWidth = 1145;
+        if (img.asked <= lost || undecoded) throw new Error('EncodingError');
+      },
+    };
+    return img;
+  };
+  const load = async (img, wanted = () => true) => {
+    let shown = 0;
+    waits.length = 0;
+    loadPicture(img, 'page02.webp', () => { shown += 1; }, wanted);
+    await new Promise((done) => { realTimeout(done, 60); });
+    return shown;
+  };
+  const fine = page(0);
+  ok('a page that comes is asked for once', await load(fine) === 1 && fine.asked === 1);
+  const broken = page(2);
+  ok('one that broke off is asked for again, and shown once', await load(broken) === 1 && broken.asked === 3);
+  ok('each time after a longer wait', waits[0] === 1000 && waits[1] === 2000);
+  ok('one that is there but was not decoded ahead is shown', await load(page(0, { undecoded: true })) === 1);
+  const gone = page(Infinity);
+  ok('one that is not there is given up in the end', await load(gone) === 0 && gone.asked === 11);
+  ok('no wait is longer than 8 s', Math.max(...waits) === 8000);
+  const left = page(Infinity);
+  ok('nor is one the reader has left asked for again', await load(left, () => false) === 0 && left.asked === 1);
+  globalThis.setTimeout = realTimeout;
+  console.log('a page that broke off comes back ✅');
 }
 
 if (fail) {

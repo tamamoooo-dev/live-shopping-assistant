@@ -1,6 +1,7 @@
 // viewer/nav.js — page navigation chrome: the page indicator, the strip of small
 // pages, and the full-screen overview grid (jump-to-page).
 
+import { openLayer } from '../layers.js';
 import { t, tn } from '../i18n.js';
 
 // The small pictures are made on the phone from the pages themselves, 180 KB each.
@@ -15,10 +16,11 @@ function smallPictures(smallPage) {
   let begun = false;
   let ended = false;
   let busy = 0;
-  let pause = 0;
+  let pause = 0; // the timer, while pages are being turned
 
   // -> whether there is a picture for it
   async function draw(button, page, options) {
+    if (button.querySelector('img')) return true;
     const src = await smallPage(page, options).catch(() => '');
     if (!src) return false;
     const done = () => { if (src.startsWith('blob:')) URL.revokeObjectURL(src); };
@@ -36,7 +38,7 @@ function smallPictures(smallPage) {
     return true;
   }
   function next() {
-    while (begun && !ended && busy < AT_ONCE && wanted.size) {
+    while (begun && !pause && !ended && busy < AT_ONCE && wanted.size) {
       const [button, page] = wanted.entries().next().value;
       wanted.delete(button);
       busy += 1;
@@ -44,6 +46,7 @@ function smallPictures(smallPage) {
     }
   }
   const begin = () => { begun = true; next(); };
+  const goOn = () => { clearTimeout(pause); pause = 0; next(); };
 
   return {
     // `buttons` stand in page order in `scroller`. -> stop watching
@@ -73,16 +76,18 @@ function smallPictures(smallPage) {
       };
     },
     begin,
+    // Asked for: whoever opens the overview is looking at them, not at a page.
+    now() { begun = true; goOn(); },
     pageTurned() {
-      if (!begun && !pause) return; // the first page is not there yet
-      begun = false;
+      if (!begun || ended) return; // the first page is not there yet
       clearTimeout(pause);
-      pause = setTimeout(begin, PAUSE);
+      pause = setTimeout(goOn, PAUSE);
     },
     end() { ended = true; clearTimeout(pause); wanted.clear(); },
   };
 }
 
+// `root` is the whole viewer: the overview covers it.
 // `smallPage(i, { heldOnly })` -> the address of page i's small picture, or ''
 export function createNav(root, pages, { onJump, smallPage }) {
   const pictures = smallPictures(smallPage);
@@ -115,7 +120,9 @@ export function createNav(root, pages, { onJump, smallPage }) {
   indicator.setAttribute('aria-live', 'polite'); // announces "N / M" page turns
 
   /* --- overview grid ------------------------------------------------------------ */
+  // It lies over the viewer (layers.js): Back and Escape close it, not the flyer.
   let grid = null;
+  let gridLayer = null;
   let leaveGrid = null;
   function openGrid(current) {
     if (grid) return;
@@ -126,13 +133,14 @@ export function createNav(root, pages, { onJump, smallPage }) {
     const head = document.createElement('div');
     head.className = 'vv-grid-head';
     const title = document.createElement('span');
+    title.dir = 'auto'; // the viewer reads left to right in Arabic too
     title.textContent = tn('viewer.navPageCount', pages.length);
     const close = document.createElement('button');
     close.type = 'button';
     close.className = 'vv-grid-close';
     close.setAttribute('aria-label', t('viewer.navCloseOverview'));
     close.textContent = '✕';
-    close.addEventListener('click', closeGrid);
+    close.addEventListener('click', () => gridLayer.leave());
     head.append(title, close);
     const cells = document.createElement('div');
     cells.className = 'vv-grid-cells';
@@ -145,18 +153,19 @@ export function createNav(root, pages, { onJump, smallPage }) {
       n.textContent = String(i + 1);
       c.append(n);
       c.addEventListener('click', () => {
-        closeGrid();
+        gridLayer.leave();
         onJump(i);
       });
       cells.appendChild(c);
     });
     grid.append(head, cells);
     root.appendChild(grid);
+    gridLayer = openLayer(closeGrid, grid);
     requestAnimationFrame(() => grid && grid.classList.add('is-open'));
     const cur = cells.children[current];
     if (cur) cur.scrollIntoView({ block: 'center' });
     leaveGrid = pictures.watch(cells, [...cells.children], '160px 0px');
-    pictures.begin();
+    pictures.now();
     close.focus({ preventScroll: true });
   }
   function closeGrid() {
@@ -167,7 +176,7 @@ export function createNav(root, pages, { onJump, smallPage }) {
     g.classList.remove('is-open');
     setTimeout(() => g.remove(), 180);
   }
-  indicator.addEventListener('click', () => (grid ? closeGrid() : openGrid(currentIdx)));
+  indicator.addEventListener('click', () => (grid ? gridLayer.leave() : openGrid(currentIdx)));
 
   let currentIdx = 0;
   return {
@@ -185,8 +194,6 @@ export function createNav(root, pages, { onJump, smallPage }) {
       const cur = thumbs[i];
       if (cur) cur.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
     },
-    isGridOpen: () => !!grid,
-    closeGrid,
     begin: pictures.begin, // the page being read is there: now the small ones
     destroy() {
       closeGrid();

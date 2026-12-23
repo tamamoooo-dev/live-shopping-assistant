@@ -119,4 +119,50 @@ const ids = (list) => list.map((b) => b.id);
   assert.equal(Object.keys(flyerPages()).length, 3, 'and all counted');
 }
 
+/* the pages inside have a shelf of their own; `heldOnly` never fetches */
+{
+  const shelves = new Map();
+  globalThis.caches = {
+    open: async (name) => {
+      if (!shelves.has(name)) shelves.set(name, new Map());
+      const shelf = shelves.get(name);
+      return {
+        match: async (key) => shelf.get(key)?.clone(),
+        put: async (key, res) => { shelf.set(key, res); },
+        keys: async () => [...shelf.keys()],
+        delete: async (key) => shelf.delete(key),
+      };
+    },
+  };
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    asked.push(url.split('/brochures/')[1]);
+    if (!url.endsWith('meta.json')) return new Response(new Blob(['picture']));
+    return Response.json({ pages: Array.from({ length: 500 }, (_, i) => ({ index: i, imageUrl: `brochures/long/p${i}.webp` })) });
+  };
+  const long = flyer('long');
+  assert.equal(await smallPage(long, 0, { heldOnly: true }), '', 'no cover on the phone');
+  assert.equal(await smallPage(long, 7, { heldOnly: true }), '', 'nor that page');
+  assert.deepEqual(asked, [], 'and nothing fetched to find out');
+
+  assert.ok((await smallPage(long)).startsWith('blob:'));
+  assert.ok((await smallPage(long, 7)).startsWith('blob:'));
+  asked.length = 0;
+  assert.ok((await smallPage(long, 0, { heldOnly: true })).startsWith('blob:'), 'the cover is held now');
+  assert.ok((await smallPage(long, 7, { heldOnly: true })).startsWith('blob:'), 'and page 7');
+  assert.deepEqual(asked, []);
+
+  for (let n = 1; n < 420; n += 1) await smallPage(long, n);
+  await new Promise((done) => { setTimeout(done, 20); }); // the shelf is tidied behind the picture
+  assert.equal(shelves.get('lsa-covers-v1').size, 1, 'a long flyer leaves the covers alone');
+  assert.equal(shelves.get('lsa-pages-v1').size, 400, 'and keeps no more than its shelf holds');
+  asked.length = 0;
+  assert.equal(await smallPage(long, 7, { heldOnly: true }), '', 'the oldest went');
+  assert.ok((await smallPage(long, 419, { heldOnly: true })).startsWith('blob:'), 'the newest stayed');
+
+  globalThis.caches = { open: async () => { throw new Error('no room'); } };
+  assert.equal(await smallPage(long, 3, { heldOnly: true }), '', 'no shelf: nothing held');
+  assert.deepEqual(asked, []);
+}
+
 console.log('flyer shelf tests passed');
