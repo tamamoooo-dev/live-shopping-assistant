@@ -1,7 +1,8 @@
 # Finish the quicker flyers (for a cloud session)
 
 > **Done, do not do this list again.** The quicker flyers are live since 24 December 2026: commit
-> `ab4b0fd`, build `4cc48aa5d7`, way back `restore-11-flyers`; `HISTORY.md` §79 tells the story.
+> `ab4b0fd`, build `4cc48aa5d7`, restore point `restore-11-flyers` (the version before it is
+> `restore/2026-12-23-10-opening`); `HISTORY.md` §79 tells the story.
 > Still open: what the owner says after trying it on the iPhone; a real PDF flyer (that week had
 > none); the tag `restore/2026-12-24-11-flyers`, to be made on the owner's PC; the server update,
 > which waits for the owner's "deploy".
