@@ -2999,9 +2999,7 @@ html[lang="ar"] .watch-row.is-compact .watch-name { text-align: right; }
   z-index: 4;
   display: flex;
   flex-direction: column;
-  background: var(--bg-veil);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: var(--bg);
   opacity: 0;
   transition: opacity 0.18s ease;
 }
@@ -3024,15 +3022,18 @@ html[lang="ar"] .watch-row.is-compact .watch-name { text-align: right; }
 }
 .vv-grid-cells {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
+  grid-auto-rows: max-content; /* else the rows of a long flyer shrink into the screen */
   gap: 10px;
   padding: 4px 14px calc(16px + env(safe-area-inset-bottom));
 }
 @media (min-width: 560px) { .vv-grid-cells { grid-template-columns: repeat(5, 1fr); } }
 .vv-cell {
   position: relative;
+  width: 100%;
   padding: 0;
   border: 2px solid transparent;
   border-radius: 10px;

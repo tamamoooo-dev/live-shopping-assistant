@@ -26,8 +26,11 @@ import {
   storeLabel,
   cleanOfferName,
 } from '../brochure.js';
+import { smallPage, firstPage } from '../flyerShelf.js';
 import { openLayer, leaveAll } from '../layers.js';
 import { createPageCanvas } from './canvas.js';
+import { fitSize, centered } from './transform.js';
+import { sizeOf } from './measure.js';
 import { createSpotLayer, spotForOffer } from './hotspots.js';
 import { createNav } from './nav.js';
 import { createSheet } from './sheet.js';
@@ -216,7 +219,7 @@ export function openBrochureViewer(b, storeName, opts = {}) {
   };
 
   function attachSpots(i, contentEl) {
-    if (!hotspots || spotLayers.has(i)) return;
+    if (!hotspots || spotLayers.has(i) || !canvas.fitOf(i)) return; // a page still on its way: when it is there
     const spots = hotspots.spotsByIndex.get(pageIndices[i]) || [];
     if (!spots.length) return;
     const layer = createSpotLayer(contentEl, spots, hotspots.offers, {
@@ -234,6 +237,7 @@ export function openBrochureViewer(b, storeName, opts = {}) {
     layer.flash();
     const hint = document.createElement('div');
     hint.className = 'vv-hint';
+    hint.dir = 'auto';
     const n = layer.spots.length;
     hint.textContent = tn('viewer.spotsHint', n);
     stage.appendChild(hint);
@@ -354,10 +358,63 @@ export function openBrochureViewer(b, storeName, opts = {}) {
   // matching the layer count (the same contract the sheet and grid follow).
   zoomBtn.addEventListener('click', () => (zoom ? zoomLayer.leave() : openZoom()));
 
+  /* --- until the page is there -------------------------------------------------------- */
+  // The small copy the phone holds (the cover that was tapped, a page seen before)
+  // stands where the page will be: soft for a moment, instead of an empty screen. It
+  // lies in the page's own place, so a swipe takes it along.
+  let standIn = null;
+  let standInPage = 0;
+  let pageSeen = false;
+  let early = null;
+  function placeStandIn() {
+    const place = canvas ? canvas.slotEl(standInPage) : stage;
+    if (!standIn) return;
+    if (place) place.prepend(standIn);
+    else standIn.remove(); // the flyer has fewer pages now
+  }
+  async function standInFor(page) {
+    standInPage = page;
+    const src = await smallPage(b, page, { heldOnly: true });
+    if (!src) return;
+    const img = new Image();
+    img.className = 'vv-page is-ready';
+    img.alt = '';
+    img.src = src;
+    await img.decode().catch(() => {});
+    URL.revokeObjectURL(src);
+    if (!viewerOpen || pageSeen || !img.naturalWidth) return;
+    const { w, h } = sizeOf(stage);
+    const fit = fitSize(img.naturalWidth, img.naturalHeight, w, h);
+    const { tx, ty } = centered(fit.w, fit.h, w, h);
+    standIn = document.createElement('div');
+    standIn.className = 'vv-content vv-standin';
+    Object.assign(standIn.style, { width: `${fit.w}px`, height: `${fit.h}px`, transform: `translate(${tx}px, ${ty}px)` });
+    standIn.appendChild(img);
+    stage.querySelector('.vv-loading')?.remove();
+    placeStandIn();
+  }
+  function pageThere() {
+    pageSeen = true;
+    early = null;
+    const was = standIn;
+    standIn = null;
+    if (was) setTimeout(() => was.remove(), 250); // the page fades in over it
+  }
+  if (targetPageId == null && targetPageIndex == null) {
+    const page = recallPosition(b.id)?.page || 0;
+    standInFor(page);
+    if (!page && b.storageKey) { // on its way while the flyer's own list is read
+      early = new Image();
+      early.fetchPriority = 'high';
+      early.src = firstPage(b);
+    }
+  }
+
   /* --- data ------------------------------------------------------------------------ */
   loadBrochurePages(b).then((data) => {
     if (!viewerOpen) return;
     if (!data || !data.pages.length) {
+      pageSeen = true; // no cover over the message
       stage.innerHTML = `<div class="vv-msg">${t('viewer.loadFailed')}</div>`;
       return;
     }
@@ -380,11 +437,13 @@ export function openBrochureViewer(b, storeName, opts = {}) {
 
     stage.querySelector('.vv-loading')?.remove();
 
-    nav = createNav(bottom, data.pages.map((src) => ({ src })), {
+    nav = createNav(overlay, data.pages.map((src) => ({ src })), {
       // The overview grid works in Zoom too: jumping lands on that page's
       // first product instead of leaving the reading layout.
       onJump: (i) => (zoom ? zoom.goToPage(i) : canvas && canvas.goTo(i)),
+      smallPage: (i, options) => smallPage(b, i, options),
     });
+    setTimeout(nav.begin, 3000); // at the latest
     bottom.append(nav.strip);
     overlay.insertBefore(nav.indicator, bottom);
 
@@ -425,7 +484,12 @@ export function openBrochureViewer(b, storeName, opts = {}) {
         const layer = spotLayers.get(i);
         if (layer && !hinted && !zoom) hintSpots(i);
       },
-      onMountPage: (i, contentEl) => attachSpots(i, contentEl),
+      onMountPage: (i, contentEl) => {
+        attachSpots(i, contentEl);
+        if (i === standInPage) pageThere();
+        // The strip's small pages come after the page being read and the one beside it.
+        if (i !== canvas.index() || data.pages.length === 1) nav.begin();
+      },
       // A page leaving the render window takes its spot layer with it, so the
       // next mount builds a live one instead of keeping a detached husk.
       onUnmountPage: (i) => {
@@ -494,6 +558,7 @@ export function openBrochureViewer(b, storeName, opts = {}) {
         }
       },
     });
+    placeStandIn();
     nav.setPage(startPage);
     refreshZoomBtn(); // hotspots may have landed before the pages did
 

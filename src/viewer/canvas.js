@@ -36,6 +36,26 @@ const ZOOM_ANIM_MS = ms(240);
 const SNAP_MS = ms(220);
 const FLICK_V = 0.45; // px/ms of horizontal velocity that turns a page
 
+// Loads a page's picture and says when it can be shown. A download that broke off is
+// asked for again, for about a minute: a page that never comes cannot even be
+// swiped past.
+export function loadPicture(img, src, ready, wanted) {
+  let tries = 0;
+  const ask = () => {
+    if (tries) img.removeAttribute('src'); // Safari does not fetch the same broken address again
+    img.src = src;
+    // decode() paints in one hop (no half-decoded pop-in).
+    img.decode().then(ready, () => {
+      if (img.complete && img.naturalWidth) ready(); // it is there, only not decoded ahead
+      else if (tries < 10) {
+        tries += 1;
+        setTimeout(() => wanted() && ask(), Math.min(8000, 500 * 2 ** tries));
+      }
+    });
+  };
+  ask();
+}
+
 export function createPageCanvas(stage, opts) {
   const {
     pages, // [{ src }] — one per page, in order
@@ -129,17 +149,15 @@ export function createPageCanvas(stage, opts) {
     track.appendChild(el);
     const s = { el, content, img, fit: null, nat: null };
     slots.set(i, s);
-    img.src = pages[i].src;
+    const wanted = () => !destroyed && slots.get(i) === s;
     const ready = () => {
-      if (destroyed || !slots.has(i)) return;
+      if (!wanted()) return;
       s.nat = { w: img.naturalWidth || 1000, h: img.naturalHeight || 1400 };
       applyPage(i);
       img.classList.add('is-ready');
       onMountPage(i, content, slotFit(s));
     };
-    // decode() paints in one hop (no half-decoded pop-in); load is the fallback.
-    if (img.decode) img.decode().then(ready, () => img.addEventListener('load', ready, { once: true }));
-    else img.addEventListener('load', ready, { once: true });
+    loadPicture(img, pages[i].src, ready, wanted);
   }
 
   function unmount(i) {
@@ -322,12 +340,13 @@ export function createPageCanvas(stage, opts) {
       dragAxis = null;
       pullY = 0;
     },
+    // A page still on its way can be swiped past and pulled down, not moved about.
     onPan(dx, dy) {
       const s = slots.get(idx);
-      if (!s || !s.fit) return;
+      if (!s) return;
       if (dragAxis == null) {
         // At 1×: horizontal drags page, DOWNWARD drag arms dismiss (Photos).
-        dragAxis = t().z > 1.02 ? 'pan' : Math.abs(dx) >= Math.abs(dy) ? 'page' : dy > 0 ? 'dismiss' : 'none';
+        dragAxis = s.fit && t().z > 1.02 ? 'pan' : Math.abs(dx) >= Math.abs(dy) ? 'page' : dy > 0 ? 'dismiss' : 'none';
       }
       if (dragAxis === 'dismiss') {
         pullY = Math.max(0, pullY + dy);
@@ -353,7 +372,7 @@ export function createPageCanvas(stage, opts) {
     },
     onPanEnd(vx, vy) {
       const s = slots.get(idx);
-      if (!s || !s.fit) return;
+      if (!s) return;
       if (dragAxis === 'dismiss') {
         onPullDownEnd(pullY, vy);
         dragAxis = null;
@@ -468,6 +487,7 @@ export function createPageCanvas(stage, opts) {
       if (!s || !s.fit) return;
       animateTransform(centerOnRect(rect, s.fit.w, s.fit.h, stageW, stageH, o), o.ms || 420, o.done);
     },
+    slotEl: (i) => slots.get(i)?.el || null,
     contentEl: (i) => (slots.get(i) ? slots.get(i).content : null),
     fitOf: (i) => slotFit(slots.get(i)),
     destroy() {

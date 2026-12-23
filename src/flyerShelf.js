@@ -121,8 +121,10 @@ export function flyerOpened(flyer) {
 // A cover is the flyer's first page at full size, 180 KB each and a hundred of
 // them. The list shows them small: each is fetched when it comes into view,
 // shrunk once, and the small copy (about 40 KB) is kept.
-const COVERS = 'lsa-covers-v1'; // Cache API bucket
-const COVERS_MAX = 240;
+const COVERS = { name: 'lsa-covers-v1', most: 240 }; // Cache API buckets
+// The pages inside have a shelf of their own: leafing through a long flyer must not
+// push the covers out.
+const INSIDE = { name: 'lsa-pages-v1', most: 400 };
 const COVER_WIDTH = 420; // a 140-point card on a phone with three dots to the point
 
 // Runs in the worker, on its own: nothing else of this file is there.
@@ -198,9 +200,9 @@ function inTurn(job) {
 const pageAt = async (b, n) => (await loadBrochurePages(b))?.pages[n] || '';
 // The first page goes by this name in 94 of 95 flyers (2026-12-22). Asked for by
 // name it need not wait for the flyer's own list; the others are looked up there.
-const FIRST_PAGE = 'page00.webp';
+export const firstPage = (b) => assetUrl(`brochures/${b.storageKey}/page00.webp`);
 async function fetchPage(b, n) {
-  let res = n ? null : await fetch(assetUrl(`brochures/${b.storageKey}/${FIRST_PAGE}`)).catch(() => null);
+  let res = n ? null : await fetch(firstPage(b)).catch(() => null);
   if (!res?.ok) {
     const page = await pageAt(b, n);
     res = page ? await fetch(page) : null;
@@ -225,45 +227,49 @@ async function inLine(job) {
 // The small copy of a flyer's page (its cover: 0): the one kept, or a new one, which
 // is kept from then on. Asked for twice at once it is made once. -> null when
 // there is no such page
-async function keepCover(shelf, key, small) {
+async function keepSmall(shelf, { most }, key, small) {
   try {
     await shelf.put(key, new Response(small));
     const keys = await shelf.keys();
-    for (const old of keys.slice(0, Math.max(0, keys.length - COVERS_MAX))) await shelf.delete(old);
+    for (const old of keys.slice(0, Math.max(0, keys.length - most))) await shelf.delete(old);
   } catch {
     /* no room: made again next time */
   }
 }
 const making = new Map();
 const smallKey = (b, n) => assetUrl(`brochures/${b.storageKey}/${n ? `small-${n}` : 'cover'}`);
-async function smallCopy(b, n) {
+async function smallCopy(b, n, { heldOnly = false } = {}) {
   const key = smallKey(b, n);
+  const place = n ? INSIDE : COVERS;
   let shelf = null;
   try {
-    shelf = await caches.open(COVERS);
+    shelf = await caches.open(place.name);
     const held = await shelf.match(key);
     if (held) return held.blob();
   } catch {
     /* no shelf here: fetched every time */
   }
+  if (heldOnly) return null;
   if (!making.has(key)) {
     making.set(key, (async () => {
       const page = await inLine(() => fetchPage(b, n));
       const small = page && await inTurn(() => shrink(page));
-      if (small && shelf) keepCover(shelf, key, small); // shown meanwhile
+      if (small && shelf) keepSmall(shelf, place, key, small); // shown meanwhile
       return small;
     })().finally(() => making.delete(key)));
   }
   return making.get(key);
 }
 
-// The same as an address an <img> can show, or '' when there is none.
-export async function smallPage(b, n = 0) {
+// The same as an address an <img> can show, or '' when there is none. With
+// `heldOnly` nothing is fetched: only a copy that is on the phone already.
+export async function smallPage(b, n = 0, options) {
   if (!b.storageKey) return '';
   try {
-    const small = await smallCopy(b, n);
+    const small = await smallCopy(b, n, options);
     return small ? URL.createObjectURL(small) : '';
   } catch {
+    if (options?.heldOnly) return '';
     return pageAt(b, n); // not shrunk: shown as it is
   }
 }
