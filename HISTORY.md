@@ -8507,8 +8507,8 @@ list nobody has opened yet can wait 2-3 s, and longer while D1 refuses.
 
 Three requests of the owner in one day, answered on one branch in both repositories,
 `claude/brands-and-frozen-2026-12-25`, merged to `main` the same day. The app half went
-live with the merge; the engine half waits for a deploy from the owner's PC, and until
-then the brand pages and Browse are as they were (HANDOFF, top).
+live with the merge, the engine half at 00:30 on 26 December (Riyadh), deployed by the
+owner from the PC. What was measured on the live site afterwards is at the end.
 
 ### "in search the langnese honey show only two while we have many"
 
@@ -8626,3 +8626,15 @@ like every breaded nugget.
 Tests: engine 137 files, app 54, all pass. The suite had been failing since 23 December
 because `tapboxRecheck.test.mjs` compared flyers that ended on the 22nd with the real
 clock, and `deploy.mjs` refuses a failing suite; it now runs in its own week (`db5e4ba`).
+
+### On the live site, the night of 26 December
+
+Deployed by the owner at 00:30 (Riyadh). In the working folder on the PC `git pull` opened
+a merge: its `main` holds commits that were never pushed. Nothing there was touched; the
+deploy was made from a clean clone, `engine-live` (HANDOFF §9).
+
+- Twix: 1 offer on its page before, 16 right after the deploy.
+- First run of the brand job (00:36): 2,499 offers with an unknown brand, 107 linked, 3.1 s,
+  no error. The pairs in its log were compared with the product names, no wrong one. Where
+  no second reading agrees ("Walima" at Danube) the offer stays as it was.
+- "langnese honey": 64 results; its brand page has 3 offers in 3 stores, Othaim's 53.99 first.

@@ -1,10 +1,9 @@
 # Super Search — Project Handoff
 
 2026-12-25 Search by brand, brand pages, fresh or frozen (HISTORY §80).
-Merged to `main` in both repositories the same day (owner: "Merge both branches").
-**The app half is live** (go back: `4a83ae4`). ⚠️ **The engine half is NOT DEPLOYED**:
-its `main` is `04649c8` now (before: `58508a4`) and needs `node deploy.mjs` on the
-owner's PC. Each half works without the other. New rules:
+**Live in both halves:** the app since 2026-12-25 (go back: `4a83ae4`), the engine
+(`04649c8`) since 2026-12-26 00:30 Riyadh (go back: `npx wrangler rollback` to the
+version stamped `58508a4`). New rules:
 - **A search that is a brand's name is answered by the brand field** (`match.js`
   `namesBrand`). Tamimi and Danube write { name: "Pure Bee Honey", brand:
   "Langnese" }: judged by the name alone, most of a brand was thrown away.
@@ -1239,6 +1238,15 @@ script exists so that never happens again. Flags: `--staging` deploys
 `brochure-engine-staging`; `--check` runs the gates only. Rollback:
 `npx wrangler rollback <version>`.
 
+**Deploy from the clean copy** `C:\Users\majed\Desktop\claude\engine-live`, a clone used
+for nothing else: `git pull`, `npm.cmd ci`, `node deploy.mjs`, in its
+`brochure-engine\`. ⚠️ `main` in the working folder (`serverless-connector`) holds
+commits that were never pushed (2026-12-26: `git pull` there asked for a merge
+message), so a deploy from it is refused. See what they are first: `git log --oneline
+origin/main..main`. After `npm ci`, never `npm audit fix` or `npm approve-scripts`:
+they change tracked files, and the deploy refuses. Its warnings are about wrangler
+only, and the upload works without the two install scripts (dry run without them).
+
 The connector still deploys with `npx wrangler deploy` from
 `serverless-connector/`.
 
@@ -1329,8 +1337,9 @@ Local: connector `node dev.mjs` (:8787); engine `node dev.mjs` /
 - `PAAPI_ACCESS_KEY/SECRET_KEY/PARTNER_TAG` (connector, **unset**) — would
   activate Amazon PA-API, no code change.
 
-**This machine:** Node is at `C:\Program Files\nodejs` but **not on PATH** for
-the default shells — `export PATH="$PATH:/c/Program Files/nodejs"` first.
+**This machine:** Node is at `C:\Program Files\nodejs`. In the owner's PowerShell
+`node` works as it is; in Git Bash it was **not on PATH**
+(`export PATH="$PATH:/c/Program Files/nodejs"` first).
 Browser-preview stays pinned to localhost and **screenshots time out** on
 external product images — verify via `preview_eval` DOM inspection; preview
 `launch.json` lives at `C:\Users\majed\Desktop\claude\.claude\launch.json`.
