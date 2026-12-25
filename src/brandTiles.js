@@ -99,7 +99,9 @@ export function starButton(slug, name, onChange = null) {
 
 /* --- the row ---------------------------------------------------------------------- */
 
-export const brandStats = (brand) => `${tn('brands.offers', brand.offers)} · ${tn('brands.stores', brand.stores)}`;
+// The engine counts a brand's FLYER offers, and the line says so: it also stands
+// above results that come from the online stores.
+export const brandStats = (brand) => `${tn('brands.flyerOffers', brand.offers)} · ${tn('brands.stores', brand.stores)}`;
 
 //   note   what to say under the name instead of the brand's offers and stores
 //   query  the product the shopper typed: the brand page opens on it

@@ -97,20 +97,27 @@ export const canonicalMatchText = remembered((text) => {
 const HAZELNUT_SPREAD_WORDINGS = ['hazelnut spread', 'hazelnut cocoa spread', 'كريمه بندق', 'كريمه البندق', 'كريمه الشوكولاته بالبندق', 'كريم الشوكولاته بالبندق'];
 const SEARCH_WORDINGS = [
   HAZELNUT_SPREAD_WORDINGS,
-  ['cornflakes', 'corn flakes'], ['sunflower', 'sun flower'],
+  ['cornflakes', 'corn flakes', 'كورن فليكس', 'رقايق الذره', 'رقايق ذره'], ['sunflower', 'sun flower'],
   ['dishwashing', 'dish washing'], ['mouthwash', 'mouth wash'],
+  ['toothpaste', 'tooth paste'], ['softener', 'softner'],
+  ['icecream', 'ice cream', 'ايس كريم', 'ايسكريم'],
+  ['airfryer', 'air fryer', 'قلايه هواييه', 'مقلاه هواييه', 'اير فراير'],
+  ['chickpeas', 'chick peas'], // not a kind of peas
   ['almond', 'almonds'], ['diaper', 'diapers'],
   ['alsafi', 'al safi'],
-  ['hotdog', 'hot dog', 'هوت دوج', 'هوت دوغ'],
-  ['cereal', 'cereals', 'حبوب الافطار', 'حبوب افطار'],
+  ['hotdog', 'hot dog', 'هوت دوج', 'هوت دوغ', 'نقانق'],
+  ['cereal', 'cereals', 'حبوب الافطار', 'حبوب افطار', 'سيريال'],
   ['chestbag', 'chest bag', 'حقيبه صدر'],
   ['travelpack', 'travel pack', 'مجموعه سفر'],
   ['ويفر', 'وافر'], ['لواكر', 'لوكر'],
   // Baja: Noon writes باجا, Panda and the flyers باجة (owner, 2026-12-10).
   ['باجا', 'باجه'],
 ];
+// Read as the first word, and only when it stands alone: "طحين" is flour, but as a
+// synonym it would also find طحينة (tahini), which begins with it.
+const WHOLE_WORDS = [['دقيق', 'طحين']];
 // Every wording and the first of its group, the longest of a group first.
-const WORDING_SWAPS = SEARCH_WORDINGS.flatMap((group) =>
+const WORDING_SWAPS = [...SEARCH_WORDINGS, ...WHOLE_WORDS].flatMap((group) =>
   [...group].sort((a, b) => b.length - a.length).map((alias) => [` ${alias} `, ` ${group[0]} `]));
 const SYNONYMS = [
   ...SEARCH_WORDINGS,
@@ -119,7 +126,7 @@ const SYNONYMS = [
   ['chicken', 'دجاج', 'فراخ'],
   ['strips', 'strip', 'ستربس'],
   ['nuggets', 'nugget', 'ناجتس', 'ناجت', 'ناغتس'],
-  ['meat', 'لحم'],
+  ['meat', 'لحم', 'لحمه', 'لحوم'],
   ['powder', 'بودره', 'مسحوق'],
   ['grinder', 'مفرمه', 'مطحنه'],
   ['geepas', 'جيباس'],
@@ -176,8 +183,27 @@ const SYNONYMS = [
   ['tuna', 'تونه', 'تونا', 'تن'],
   ['shampoo', 'شامبو'],
   ['tissue', 'tissues', 'مناديل', 'محارم'],
-  ['chocolate', 'شوكولاته', 'شوكولا'],
-  ['diaper', 'diapers', 'حفاضات', 'حفايض'],
+  ['chocolate', 'شوكولاته', 'شوكولا', 'شوكلاته', 'شكولاته'],
+  ['diaper', 'diapers', 'حفاضات', 'حفايض', 'حفايظ', 'حفاظات'],
+  // What shoppers type beside the one word our dictionary writes: 43 live flour
+  // offers read "دقيق" and a search for طحين found 2 of them; مكرونة, مشروم,
+  // منقا, بازيلا and كيكة found none (2026-12-25).
+  ['flour', 'دقيق'], // and طحين: see WHOLE_WORDS
+  ['pasta', 'macaroni', 'معكرونه', 'مكرونه', 'باستا'],
+  ['shrimp', 'shrimps', 'prawn', 'prawns', 'روبيان', 'ربيان', 'جمبري'],
+  ['mushroom', 'mushrooms', 'فطر', 'مشروم'],
+  ['peas', 'بازلاء', 'بازيلا', 'بزاليا'],
+  ['fish', 'سمك', 'اسماك'],
+  ['liver', 'كبد', 'كبده'],
+  ['cake', 'cakes', 'كيك', 'كيكه'],
+  ['biscuit', 'biscuits', 'بسكويت', 'بسكوت'],
+  ['ketchup', 'كاتشب', 'كتشب'],
+  ['pickle', 'pickles', 'مخلل', 'مخللات'],
+  ['sausage', 'sausages', 'سجق', 'سوسيس'],
+  ['garbage', 'trash', 'قمامه', 'زباله', 'نفايات'],
+  ['pear', 'pears', 'كمثري', 'اجاص'],
+  ['شيبس', 'شيبسي'],
+  ['كوب', 'اكواب', 'كاسه', 'كاسات'],
   // common brand transliterations (Saudi shoppers search brands in Arabic;
   // flyer OCR often carries only the English brand line, and vice versa)
   ['pepsi', 'بيبسي'],
@@ -204,7 +230,7 @@ const SYNONYMS = [
   ['banana', 'bananas', 'موز'],
   ['apple', 'apples', 'تفاح'],
   ['grape', 'grapes', 'عنب'],
-  ['mango', 'مانجو', 'مانجا'],
+  ['mango', 'مانجو', 'مانجا', 'منقا', 'منجا'],
   ['watermelon', 'بطيخ', 'حبحب'],
   ['pineapple', 'اناناس'],
   ['pomegranate', 'رمان'],
@@ -1167,18 +1193,50 @@ function compoundPenalty(item, qTokens) {
   return 1;
 }
 
+const BRAND_MATCH = 0.6; // a word found in the brand counts for less than one in the name
+
+// Does the search ask for this product's brand, and for nothing else?
+//
+// Stores keep the brand beside the name, not in it: Tamimi and Danube sell
+// { name: "Pure Bee Honey", brand: "Langnese" }, and a flyer's "SADIA NUGGETS"
+// carries Sadia and ساديا as its brand. Judged by the name alone, a brand search
+// lost most of the brand: 191 of 200 flyer offers for "ساديا", 1,522 of 1,534
+// products at those two stores (2026-12-25).
+//
+// The search has to be the brand's whole name, however it is spaced ("al marai"
+// is Almarai, "johnsons" is Johnson's), or the words it begins with ("dove" is
+// Dove Men+Care). "honey" is not Honeywell, and a product is not the brand named
+// after it ("water" is not Water Wipes).
+//   item.brandNames   its names in each language (flyers); otherwise item.brand
+const noAccents = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+export function namesBrand(item, query) {
+  const asked = queryTokens(query);
+  if (!asked.length) return false;
+  const keys = (asked.length === 1 ? expandToken(asked[0]) : [asked.join('')]).map(noAccents);
+  const product = queryFamily(query);
+  return (item.brandNames || [item.brand]).some((names) => (names || '').split('/').some((name) => {
+    const words = noAccents(canonicalMatchText(name)).split(' ');
+    let start = '';
+    return words.some((word, i) => {
+      start += word;
+      return keys.includes(start) && (i === words.length - 1 || !product);
+    });
+  }));
+}
+
 export function relevance(item, query) {
   const qOriginal = queryTokens(query);
   const name = fieldScore(item.name, qOriginal);
-  const brand = fieldScore(item.brand, qOriginal) * 0.6;
+  const brand = (namesBrand(item, query) ? 100 : fieldScore(item.brand, qOriginal)) * BRAND_MATCH;
   return Math.max(name, brand) * compoundPenalty(item, qOriginal);
 }
 
 // Is an item relevant enough to keep? Drops the "milk -> milk chocolate biscuit"
 // class of noise: require at least one query token (or its synonym) to appear as
-// a whole word or strong prefix in the NAME (brand-only matches aren't enough to
-// keep an otherwise-unrelated product). Single-token queries are strict; multi-
-// token queries keep items matching the head token.
+// a whole word or strong prefix in the NAME, or the search to be the BRAND's own
+// name (namesBrand; a brand that only shares a word with the search isn't enough
+// to keep an otherwise-unrelated product). Single-token queries are strict;
+// multi-token queries keep items matching the head token.
 export function isRelevant(item, query) {
   const qOriginal = queryTokens(query);
   if (!qOriginal.length) return true;
@@ -1197,7 +1255,7 @@ export function isRelevant(item, query) {
   for (const v of expandToken(head)) {
     if (v.length >= 5 && f.includes(v)) return true;
   }
-  return false;
+  return namesBrand(item, query);
 }
 
 // Primary-result admission. A two-token product query expresses one compound
@@ -1210,7 +1268,8 @@ export function isPrimaryMatch(item, query) {
   const qTokens = queryTokens(query);
   if (qTokens.length < 2) return isRelevant(item, query);
   const coverage = tokenCoverage(item, query);
-  return qTokens.length === 2 ? coverage >= 1 : coverage >= (qTokens.length - 1) / qTokens.length;
+  return (qTokens.length === 2 ? coverage >= 1 : coverage >= (qTokens.length - 1) / qTokens.length)
+    || namesBrand(item, query);
 }
 
 // Rank a store's items by relevance (stable; ties keep source order). Attaches

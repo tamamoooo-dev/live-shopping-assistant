@@ -34,6 +34,7 @@ import {
   offerPackageSize,
   groupEquivalents,
   isRelevant,
+  namesBrand,
   relevance,
   tokenCoverage,
   queryTokens,
@@ -62,7 +63,7 @@ function coversQuery(item, query) {
   const n = queryTokens(query).length;
   if (n < 2) return true;
   const cov = tokenCoverage(item, query);
-  return n === 2 ? cov >= 1 : cov >= (n - 1) / n;
+  return (n === 2 ? cov >= 1 : cov >= (n - 1) / n) || namesBrand(item, query);
 }
 
 // The full text a listing was matched over — the SAME text that admitted it to
@@ -147,7 +148,9 @@ export function flyerListing(offer, query, storeLabelFn = (x) => x) {
   // and the product-type word often lands in only one language ("guava
   // raspberry pomegranate 3ltr" / "ندى عصير فراولة") — gating on a single name
   // silently dropped a third of the engine's genuinely-relevant offers.
-  const probe = offerMatchItem(offer);
+  // Its brand is the one the engine read off the tile, in both languages. The
+  // slug is left out: the flyer's own text also names brands that aren't on it.
+  const probe = { ...offerMatchItem(offer), brandNames: [offer.brandNameEn, offer.brandNameAr] };
   if (!isRelevant(probe, query)) return null;
   const rel = relevance(probe, query);
   if (rel < REL_FLOOR) return null;

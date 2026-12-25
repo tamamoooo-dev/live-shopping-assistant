@@ -23,7 +23,9 @@ function lines({ brand, rest }) {
   const text = el('span', 'brand-hint-text');
   const title = el('strong', null, rest ? `${name} · ${rest}` : name);
   title.dir = 'auto';
-  text.append(title, el('span', null, brandStats(brand)));
+  // The brand's numbers are for the whole brand: beside a product they would
+  // read as the number of offers for that product.
+  text.append(title, el('span', null, rest ? t('browse.flyerOffers') : brandStats(brand)));
   return [brandIcon(brand.slug, name), text, el('span', 'brand-hint-go', '›')];
 }
 
