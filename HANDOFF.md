@@ -1,10 +1,10 @@
 # Super Search — Project Handoff
 
 2026-12-25 Search by brand, brand pages, fresh or frozen (HISTORY §80).
-⚠️ **READY, NOT LIVE.** Branch `claude/brands-and-frozen-2026-12-25` in both
-repositories: the app's on `4a83ae4`, the engine's on `58508a4`. The app half goes
-live the moment it is merged to `main`; the engine half needs a merge and `node
-deploy.mjs` on the owner's PC. Each half works without the other. New rules:
+Merged to `main` in both repositories the same day (owner: "Merge both branches").
+**The app half is live** (go back: `4a83ae4`). ⚠️ **The engine half is NOT DEPLOYED**:
+its `main` is `04649c8` now (before: `58508a4`) and needs `node deploy.mjs` on the
+owner's PC. Each half works without the other. New rules:
 - **A search that is a brand's name is answered by the brand field** (`match.js`
   `namesBrand`). Tamimi and Danube write { name: "Pure Bee Honey", brand:
   "Langnese" }: judged by the name alone, most of a brand was thrown away.

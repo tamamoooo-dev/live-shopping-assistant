@@ -8506,8 +8506,9 @@ list nobody has opened yet can wait 2-3 s, and longer while D1 refuses.
 ## 80. Search by brand, brand pages, fresh or frozen (2026-12-25)
 
 Three requests of the owner in one day, answered on one branch in both repositories,
-`claude/brands-and-frozen-2026-12-25`. **Not live when this was written:** the app half
-goes live when merged, the engine half needs the owner's PC (HANDOFF, top).
+`claude/brands-and-frozen-2026-12-25`, merged to `main` the same day. The app half went
+live with the merge; the engine half waits for a deploy from the owner's PC, and until
+then the brand pages and Browse are as they were (HANDOFF, top).
 
 ### "in search the langnese honey show only two while we have many"
 
