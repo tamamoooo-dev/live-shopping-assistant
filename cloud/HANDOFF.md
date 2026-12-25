@@ -3,9 +3,10 @@
 > **Done, do not do this list again.** The quicker flyers are live since 24 December 2026: commit
 > `ab4b0fd`, build `4cc48aa5d7`, restore point `restore-11-flyers` (the version before it is
 > `restore/2026-12-23-10-opening`); `HISTORY.md` §79 tells the story.
-> Still open: what the owner says after trying it on the iPhone; a real PDF flyer (that week had
-> none); the tag `restore/2026-12-24-11-flyers`, to be made on the owner's PC; the server update,
-> which waits for the owner's "deploy".
+> Asked how long flyers feel on the iPhone, the owner answered on 25 December: "Flyers feel quick".
+> Still open: a real PDF flyer (none on 24 and 25 December, all 99 were pictures); the tag
+> `restore/2026-12-24-11-flyers`, to be made on the owner's PC; the server update, which waits for
+> the owner's "deploy".
 > `shifts` is 0 on every page but two, both the same before this work: 0.008 on a store page (6
 > points), 0.033 on a search (the row of sizes appears with the first results).
 > A cloud session needs the environment `live-shopping-assistant`; `Default` blocks the app's servers.
