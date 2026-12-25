@@ -8646,7 +8646,7 @@ deploy was made from a clean clone, `engine-live` (HANDOFF §9).
 - Tiles: Chicken & Poultry 215 -> 152, Meat 177 -> 184, Fish 127 -> 129, Vegetables 185 ->
   186, Bread 61 -> 68, Frozen Chicken 690 -> 755, Frozen Meat 100 -> 92.
 
-**Found on the way, not fixed: one id for different products.** `deriveIdentity()`
+**Found on the way: one id for different products** (fixed in §81). `deriveIdentity()`
 (`priceHistory.js`) makes an offer's `ph_` id from the flyer's own OCR name, before anybody
 reads the picture. Tamimi's counter tiles all begin with the same words ("حسب اختيارك your
 choice, themari price, 100 grams"), so its mortadella, cheddar, olives and turkey have one
@@ -8655,3 +8655,66 @@ Tamimi. Two effects: the "Lowest in N wks" badge can come from another product's
 two offers with the same id AND the same price become one card (Tamimi's New Zealand lamb
 hides its Brazilian beef, both 49.99; so do two cheddars at 4.80). `deriveIdentity` already
 refuses names too weak to trust; these names are weak too, made of price-tile words only.
+
+## 81. One price id per product (2026-12-26)
+
+The owner: "Prepare the fix", for the gap at the end of §80. Engine branch
+`claude/one-id-per-product-2026-12-26` = `f71253a` on `04649c8`. **Not merged, not
+deployed** when this was written: both wait for the owner's OK.
+
+**The cause.** The source sends a tile as one long line: words from the package, the shop's
+labels and notices, the prices, and at the end the printed name, in Arabic and then in
+English. The short name is the first 80 characters, and the `ph_` id is made of it. Where the
+shop's words come first they were the whole name: Tamimi's price labels ("سعر ثماري themari
+price الكيلو kilo السعر العادي reg price"), or a notice about who may buy, how many, for how
+long, how to pay ("1 piece per customer", "tabby tamara monthly payment"). A second cause was
+not in §80's count: a short name without the pack size gives all sizes one id. Othaim's
+mozzarella 180 g was "lowest in 6 wks" at 9.99 (regular 12.99) over the kilo's 34.99.
+
+**The fix.**
+- `offers/printedName.js`: a tile with Tamimi's labels, or whose 80 characters hold a notice
+  and are at least half shop words, is named by the last words of each language that name
+  something. A line of only the shop's words is no name while another line has a product.
+- **Every other name stays exactly as it was**, so its id and its price history go on.
+- `deriveIdentity`: a name of only the shop's words has no id ("assorted per kg", "gb ram").
+- `browse/deals.js`: no "lowest" when the history was more than 10% dearer than the shop's own
+  regular price. Fruit and vegetables excepted, their regular price moves with the season.
+- The row fields, the search text, the prices and the readings are untouched, and a changed
+  name never causes a paid reading.
+
+**Measured** on the source's own lists of all 16 stores (14,742 offers) and three weeks of
+older flyers. The old code gives back every stored id, so the comparison is sound.
+
+| | before | after |
+|---|---|---|
+| ids held by different products, Tamimi, three weeks | 14 (48 offers) | 0 |
+| the same, other stores, among names with a notice | 9 (27 offers) | 0 |
+| changed names that hold the name read from the picture | 410 of 1,591 | 1,576 of 1,591 |
+| Tamimi's current tiles recognised from an earlier flyer | 36 of 1,089 | 259 |
+
+Every store went through the real ingest into a local database, first with the live code, then
+with the new: 2 hidden products come back (Tamimi's beef or lamb at 49.99, one of two cheddars
+at 4.80), 73 second cards of one product disappear (Nesto 53), and 10 products that had one
+card get two (branch flyers read differently, "a7 pro 5g" and "a7 pro 5g i").
+
+"Lowest" labels, 185 now: 10 go at the deploy (9 wrong, one right: a Vileda dryer), 13 start
+again at the store's next reading, 10 of them Tamimi's, and need four new weeks. 153 stay (the
+other 9 had already left the source's lists).
+
+**Tried and dropped.** The printed name for every tile (restarts thousands of right histories;
+it would recognise more products from week to week, measured only at Tamimi, a possible later
+step). "The short name shares no word with the end of the text" (397 offers, 81 worse).
+Counting shop words without looking for a notice (17 Lulu phones would lose up to 16 weeks).
+Cutting shop words from the start of a printed name: it took the brand from Tamara dates, Best
+Mix, 7 Days, St Dalfour and Al Youm. Moving old histories to the new ids: they are the mixed ones.
+
+**Still open, rare.** Two products whose names differ only after 80 characters (Nesto's Geepas
+trimmer and clipper), or by a brand on a line of its own (Almadina's blanket sets); sizes whose
+number the short name drops (blankets of 5 and 8 kg, a heater of 11 and 13 fins). For these only
+the guard on the label helps.
+
+Tests: engine 138 files, all pass, also with the clock six days ahead.
+
+**The two unsent commits on the PC**, explained at last: `b9cf52c` (the engine half of مشوي =
+محمص; today "مشوي" finds 36 current offers and "محمص" 54) and `f37f4d2` (relay extension 1.3.1,
+§76), both of 11 December. How to send them: HANDOFF §9.

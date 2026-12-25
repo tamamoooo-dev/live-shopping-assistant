@@ -14,9 +14,14 @@ version stamped `58508a4`). New rules:
 - **Two hourly jobs correct the offers already on the page:** brand links at minute
   36 (`brandLinks.js`), re-filing at minute 56 (`refile.js`). No model is called.
 - **A tile that shows several brands is on the page of each of them.**
-- ⚠️ **Known gap, not fixed:** different products can share one `ph_` id
-  (`deriveIdentity`, made from the flyer's OCR name), about 50 offers, half of them at
-  Tamimi: "Lowest in N wks" can be wrong there, and two offers are hidden (HISTORY §80, end).
+- ⚠️ **Engine fix ready, NOT deployed** (needs the owner's OK): branch
+  `claude/one-id-per-product-2026-12-26` = `f71253a`, on `04649c8`. Different products
+  shared one `ph_` id: "Lowest in N wks" came from another product's prices, and two
+  Tamimi offers are hidden. A tile whose text begins with the shop's own words is now
+  named by the name printed at its end (`offers/printedName.js`), and no "lowest" is
+  shown over a history dearer than the regular price (`browse/deals.js`). It reaches a
+  store at its next offers ingest (Mon to Thu, 09:00 Riyadh); 13 labels start counting
+  again (HISTORY §81).
 - **Merging with `browse-fast`:** it rewrites the Browse queries, and `71e68f7` here
   changes the brand part of the same file (`storage/browseStore.js`). Merge that
   file by hand and keep "every brand of the title counts".
@@ -596,7 +601,8 @@ flyer offer is a price observation. Cross-week identity is DERIVED (D4D
 `offer_id` is per-flyer-extraction — verified: the same product in two
 concurrent flyers carries two different ids): `ph_` + fnv64 of store | region
 | normalized bilingual name | parsed-size key. Conservative by rule: nameless
-or single-token OCR names record nothing (never mix two products' histories);
+or single-token OCR names record nothing (never mix two products' histories),
+nor, from `f71253a` on, do names of only the shop's words ("assorted per kg");
 an identity split (OCR name drift) only shortens a series because the READ is
 query-driven and merges identities per size variant. Storage is incremental:
 one `price_identities` row per product (refreshed in place; `weeks_seen`
@@ -1243,12 +1249,15 @@ script exists so that never happens again. Flags: `--staging` deploys
 
 **Deploy from the clean copy** `C:\Users\majed\Desktop\claude\engine-live`, a clone used
 for nothing else: `git pull`, `npm.cmd ci`, `node deploy.mjs`, in its
-`brochure-engine\`. ⚠️ `main` in the working folder (`serverless-connector`) holds
-commits that were never pushed (2026-12-26: `git pull` there asked for a merge
-message), so a deploy from it is refused. See what they are first: `git log --oneline
-origin/main..main`. After `npm ci`, never `npm audit fix` or `npm approve-scripts`:
-they change tracked files, and the deploy refuses. Its warnings are about wrangler
-only, and the upload works without the two install scripts (dry run without them).
+`brochure-engine\`. ⚠️ `main` in the working folder (`serverless-connector`) holds two
+commits of 2026-12-11 that were never pushed, so `git pull` there asks for a merge
+message and a deploy from it is refused: `b9cf52c` (مشوي = محمص in flyer search, the
+engine half of the app's `cdfb377`; the live engine does not have it) and `f37f4d2` (relay
+extension 1.3.1, HISTORY §76 end; GitHub has 1.3.0). They go to GitHub as a side branch:
+`git push origin main:refs/heads/pc-main-2026-12-26`. After `npm ci`, never
+`npm audit fix` or `npm approve-scripts`: they change tracked files, and the deploy
+refuses. Its warnings are about wrangler only, and the upload works without the two
+install scripts (dry run without them).
 
 The connector still deploys with `npx wrangler deploy` from
 `serverless-connector/`.
