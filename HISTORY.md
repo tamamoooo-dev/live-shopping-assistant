@@ -8502,3 +8502,126 @@ timer for each piece of data lets two pieces change places, and the connection h
 Not verified: a real iPhone, and a real PDF flyer (none this week; one was made up
 for the check). The database fix of §78 is still not deployed, so a
 list nobody has opened yet can wait 2-3 s, and longer while D1 refuses.
+
+## 80. Search by brand, brand pages, fresh or frozen (2026-12-25)
+
+Three requests of the owner in one day, answered on one branch in both repositories,
+`claude/brands-and-frozen-2026-12-25`. **Not live when this was written:** the app half
+goes live when merged, the engine half needs the owner's PC (HANDOFF, top).
+
+### "in search the langnese honey show only two while we have many"
+
+Two separate causes.
+
+- **The app judged every result by its name.** Tamimi and Danube send { name: "Pure Bee
+  Honey", brand: "Langnese" }, so a search for a brand threw most of the brand away as
+  unrelated. Measured with 35 brand searches: Tamimi 8 of 1,215 products of the brand
+  shown, Danube 4 of 319. A flyer offer has the same trouble in the other language:
+  1,977 offers searched by their own brand, 1,770 shown in English and 523 in Arabic
+  (ساديا: 9 of 200).
+- Now a search that IS a brand's name is answered by the brand field (`match.js`
+  `namesBrand`): the whole name however it is spaced, or the words it begins with, never
+  part of a word, never a product word. The same searches: all 1,215 and 319, nothing of
+  another brand; flyers 1,900 and 1,899 (the rest carry a wrong brand in the flyer's
+  own text). "langnese" 43 -> 72 results, "langnese honey" 64, "ساديا" 170 -> 344.
+- **Everyday words.** The dictionary writes one Arabic word for a product, and shoppers
+  type another: 43 live flour offers said دقيق and a search for طحين reached 2 of them;
+  مكرونة, مشروم, منقا, بازيلا and كيكة reached none. They are in the mirrored list now.
+  27 of 7,207 pinned vectors changed, each one looked at. طحين is a `WHOLE_WORDS` entry,
+  because as a plain synonym it would also find طحينة. A search sends at most 55 of the
+  100 values D1 takes. Left: "منعم ملابس" finds none of 35, "سائل صحون" 69 of 101.
+
+### "othim is flyer which is the cheapest and it doesnot show"
+
+The brand card above the results counts the brand's flyer offers and opens a page of
+flyers only. Othaim's honey, 53.99 for a kilo, was not on it.
+
+- The picture reader had typed "Langanese", one letter too many, and Browse files an
+  offer under the typed brand alone, although the Arabic name and the flyer's own text
+  both said Langnese. An hourly job (`brandLinks.js`, minute 36) links such offers when
+  two of the three readings of the brand agree (`lexicon/brandEvidence.js`): 107 of 2,492
+  live offers. It also reaches offers read before their brand was on our list.
+- A tile that shows several brands ("Mars / Snickers minis") was on no brand's page.
+  Now it is on the page of each: Twix 1 -> 16 offers, Snickers 6 -> 28, Montana 10 -> 28,
+  Dari 71 -> 99.
+- Run on the three live Langnese offers, with "honey" typed as the card does it: before
+  the job Danube and Tamimi, after it Othaim's 53.99 first, then the two.
+- The card says that its number counts flyer offers, and beside a product ("langnese
+  honey") it no longer shows the number of the whole brand.
+
+### "in browser the fresh are mixed with frozen .. fix all mistakes you found there"
+
+**Measured** on the 2,509 live offers filed under Fresh, Frozen or nowhere, and by
+looking at all 199 pictures under Chicken & Poultry: 61 of the 199 were frozen. Five
+butcher's burgers stood under Frozen Meat, some counter goods and chilled packs under
+Frozen, tortillas under Other Frozen Food.
+
+**Causes.**
+1. The stores file the same product both ways: 36 names in December were fresh chicken
+   in one flyer and frozen in another.
+2. Our check on top of that read the product's name, where frozen food does not say so.
+   "Seara Tender Chicken Breast" carries a blue "مجمد Frozen" badge on its tile, and both
+   the reader's notes and the store's text had caught it.
+3. Any "burger" was sent to the freezer, the butcher's own included.
+4. A better rule never reached the cards it was written for: the filing is saved when an
+   offer is read.
+
+**The rule** (`browse/freshOrFrozen.js`) uses everything known about the offer: the word
+frozen or chilled anywhere on the tile, a price per kilo with no brand, houses that sell
+only frozen, forms no fresh counter sells (a 400 g roll of mince, "tender" fillets, a
+carton of ten chickens, a 2.5 kg bag). Each carries its count. Where the evidence is
+silent or speaks both ways, the store's filing stands. Three commits: the rule
+(`eb0416c`), the saved filing made final for counts and lists too (`658957b`; before, a
+burger filed under Meat would have been counted under Frozen Meat), and the hourly
+re-filing (`a973677`, minute 56).
+
+**Without a store category** (`04649c8`). One offer in six since July, three in four on
+21-31 October. One word then decided: chicken burgers went under beef, okra and molokhia
+by the kilo under Frozen, a tomato tray under kitchenware, lady fingers under biscuits.
+Whole phrases are read first now, each counted against the stores that did name a
+category. With December's categories hidden, 2,009 of 2,192 offers land on the same
+shelf, 1,688 before; the wrong shelves fell from 364 to 74, the rest is left unfiled.
+
+**Checked.** 198 of the 199 pictures right (138 before). October's 12,969 offers and the
+names of the archive replayed, every move read. On today's 2,505 read offers the job
+moves 101, a second run moves none, and tiles, lists and cards agree on every offer.
+
+| of these offers | live | after |
+|---|---|---|
+| Chicken & Poultry | 218 | 155 |
+| Meat | 185 | 192 |
+| Fish | 133 | 135 |
+| Vegetables | 197 | 198 |
+| Frozen Chicken & Poultry | 722 | 787 |
+| Frozen Meat | 101 | 93 |
+| Frozen Fish | 60 | 59 |
+| Frozen Fruits & Vegetables | 205 | 203 |
+| Other Frozen Food | 212 | 209 |
+| Bread | 3 | 10 |
+
+The Fresh page is also cheaper to ask for: 112 -> 65 ms on SQLite, 32 -> 24 KB of SQL.
+
+**Left as they are, on purpose.** Danube's "Chicken Fillet 420g" stays under Fresh though
+its picture looks frozen: nothing written proves it. Al Madina's "Nasriya Chicken 1KG" stays
+under Frozen: the same bag is sold both ways. Smoked salmon and herring stay where each
+store files them. Tanmiah's breaded nuggets print "مبردة" at Tamimi and stay under Frozen,
+like every breaded nugget.
+
+**Traps on the way.**
+- The source filed practically all chicken as fresh until 1 December 2026: old filings
+  prove nothing about chicken. Pictures and badges do.
+- `search_text` ends with the store category's words, so everything filed as frozen
+  "says frozen" unless they are cut off (`printedText`).
+- "محمده" looks like a misread مجمدة, and on Prime's veal the badge says مبردة, chilled.
+- Entaj's chicken hearts print "chilled" on the tray and "مجمدة" under it: the shop froze
+  them. They stay under Frozen.
+- "Made from fresh Saudi chicken" is about the meat, not about the nuggets.
+- "Green Peas /Kg" are dry peas, and "Mango molokhia" is Mark & Save's Egyptian mango.
+- **The live engine was overloaded for about half a minute** while this was measured: 94
+  searches sent three at a time, D1 refused, 61 of them got an error. It recovered by
+  itself. Measure searches one at a time with pauses, or on a local copy (SQLite with
+  the real schema does everything needed here).
+
+Tests: engine 137 files, app 54, all pass. The suite had been failing since 23 December
+because `tapboxRecheck.test.mjs` compared flyers that ended on the 22nd with the real
+clock, and `deploy.mjs` refuses a failing suite; it now runs in its own week (`db5e4ba`).

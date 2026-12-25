@@ -1,5 +1,24 @@
 # Super Search — Project Handoff
 
+2026-12-25 Search by brand, brand pages, fresh or frozen (HISTORY §80).
+⚠️ **READY, NOT LIVE.** Branch `claude/brands-and-frozen-2026-12-25` in both
+repositories: the app's on `4a83ae4`, the engine's on `58508a4`. The app half goes
+live the moment it is merged to `main`; the engine half needs a merge and `node
+deploy.mjs` on the owner's PC. Each half works without the other. New rules:
+- **A search that is a brand's name is answered by the brand field** (`match.js`
+  `namesBrand`). Tamimi and Danube write { name: "Pure Bee Honey", brand:
+  "Langnese" }: judged by the name alone, most of a brand was thrown away.
+- **Fresh or frozen is decided once, when an offer is read** (engine
+  `browse/freshOrFrozen.js`), from the name, brand, reader's notes, size and the text
+  printed on the tile, and saved with the reason (`movedBecause`). The saved filing
+  is final: cards, counts and lists never decide again.
+- **Two hourly jobs correct the offers already on the page:** brand links at minute
+  36 (`brandLinks.js`), re-filing at minute 56 (`refile.js`). No model is called.
+- **A tile that shows several brands is on the page of each of them.**
+- **Merging with `browse-fast`:** it rewrites the Browse queries, and `71e68f7` here
+  changes the brand part of the same file (`storage/browseStore.js`). Merge that
+  file by hand and keep "every brand of the title counts".
+
 2026-12-22 App uplift, frontend only (HISTORY §77 to §79, live `ab4b0fd`). Go
 back with a `restore/2026-12-22-*` tag. New rules:
 - **The owner uses the app almost only on an iPhone** (owner, 2026-12-22: "the pc
@@ -37,7 +56,8 @@ back with a `restore/2026-12-22-*` tag. New rules:
 - ⚠️ **Engine fix ready, NOT deployed** (needs the owner's OK): branch
   `browse-fast` = `0efaa04` in the owner's local engine repository, on
   `58508a4`. Until then about three Browse lists use up D1's ten-second allowance
-  and it refuses the next ones; a first visit can wait 5-8 s.
+  and it refuses the next ones; a first visit can wait 5-8 s. (Merging it with the
+  2026-12-25 branch: see there.)
 - **The app is kept on the device** (`sw.js` + `src/appShell.js`); off switch:
   `<meta name="app-cache" content="off">`. On localhost only with `?kept`.
 - **All brands draws a letter when it is near** and counts on equally tall rows:
@@ -669,14 +689,18 @@ observation. Additive; apply BEFORE deploying the new extraction baseline —
 over the offers+history substrate, speaking ONLY canonical ids. `taxonomy.js`
 (11 depts / ~70 aisles, bilingual, OURS) + `mapping.js` (per-source category →
 aisle; unmapped ⇒ visible `other`, read-time so fixes apply retroactively;
-plus the **fresh→frozen refinement**: `FRESH_TO_FROZEN` + the frozen mark —
-مجمد/frozen words OR a processed-form term (`PROCESSED_MARK_TERMS`: ناجت/
-نقانق/برجر/ستربس/بوب كورن/بقسماط/… gated by `FRESH_GUARD_TERMS` طازج/بوتشر) —
-reroute D4D's frozen-filed-as-fresh rows, applied identically in cards, tile
-counts, and the SQL prefilters' `frozen: exclude|only` include modes; the SQL
-twin is GENERATED from the same exported term lists over a NULL-coalesced
-name pair — never hand-write it, and never compare NULLable columns in a
-NOT-context (the §38 produce-vanishing bug)) + `brands.js` (canonical brand KB ~100 entries + OCR-repair detection;
++ `freshOrFrozen.js`, the one place that says whether a product is sold fresh or
+frozen (2026-12-25, HISTORY §80): the classifier asks it when an offer is read and
+saves the answer, which is final. Each rule in it carries its count from the
+flyers; where the evidence is silent or speaks both ways the store's filing stands.
+Only an offer that is **not read yet** still goes by the frozen mark of its name:
+`FRESH_TO_FROZEN` + مجمد/frozen words OR a processed-form term
+(`PROCESSED_MARK_TERMS`: ناجت/نقانق/برجر/ستربس/بوب كورن/بقسماط/… gated by
+`FRESH_GUARD_TERMS` طازج/بوتشر), applied identically in cards, tile counts, and the
+SQL prefilters' `frozen: exclude|only` include modes; the SQL twin is GENERATED
+from the same exported term lists over a NULL-coalesced name pair — never
+hand-write it, and never compare NULLable columns in a NOT-context (the §38
+produce-vanishing bug)) + `brands.js` (canonical brand KB ~100 entries + OCR-repair detection;
 V1.1 precision guards: per-brand `depts` allowlists, VETO_PREV/VETO_NEXT
 neighbor words, `noStrip`, min key length 3, NO fuzzy prefix repair —
 detection takes the offer's source/category for context; failure mode is
@@ -1005,7 +1029,7 @@ hop), `/resolve`, `/registry/maintain`, `GET/POST /registry/review`. CORS open
 | `flyerShelf.js` `flyerCards.js` `storePage.js` | Brochures: which flyer leads, small covers and inner pages (made in a worker, kept on a shelf each: `lsa-covers-v1` 240, `lsa-pages-v1` 400; covers prepared ahead), the cards, a store's page |
 | `viewer/index.js` `viewer/canvas.js` `viewer/nav.js` | The flyer viewer: the cover standing in until the page is there; pages, swipes and zoom (a page that broke off is asked for again); the strip and the overview, which draw what is in sight, three at a time and not while pages are turned |
 | `appShell.js` (+ `/sw.js`) `pageMemory.js` `place.js` `toTop.js` | Kept app, return to the same place, redraw only what changed, to the top |
-| `match.js` | **Matching mirror** (rule 2): normalize, synonyms, families (3 tiers: derived > base > produce — fresh-produce nouns are flavour/ingredient modifiers, so "حليب فراولة"/"Strawberry Milk" stay milk), types, `parseSize` (w/ `src` count-trust marker), **`querySize`/`queryTokens`** (size-aware queries, rule 9), relevance, `sameProduct` equivalence, `matchStage`/`queryTokenPresence` (Search-Roadmap stages + SIZE CAP, rule 9 — directional flavour markers: Arabic بنكهة/بطعم/برائحة precede the flavour word, English flavoured/scented follow it), **`JOURNEY_POLICY` + `resolveJourneyPool`** (rule 10 — the shared gate ladder every comparison-shaped feature runs) |
+| `match.js` | **Matching mirror** (rule 2): normalize, synonyms, families (3 tiers: derived > base > produce — fresh-produce nouns are flavour/ingredient modifiers, so "حليب فراولة"/"Strawberry Milk" stay milk), types, `parseSize` (w/ `src` count-trust marker), **`querySize`/`queryTokens`** (size-aware queries, rule 9), relevance, `namesBrand` (a search that is a brand's name, answered by the brand field), `sameProduct` equivalence, `matchStage`/`queryTokenPresence` (Search-Roadmap stages + SIZE CAP, rule 9 — directional flavour markers: Arabic بنكهة/بطعم/برائحة precede the flavour word, English flavoured/scented follow it), **`JOURNEY_POLICY` + `resolveJourneyPool`** (rule 10 — the shared gate ladder every comparison-shaped feature runs) |
 | `compare.js` | Comparison engine: bilingual flyer listings, **the SHARED gate ladder at the 'summary' tier** (rules 9+10 — stage band → family → type → fresh, excluded counts surfaced), coverage admission, **product-identity lock** (Summary-only policy: anchor = highest-relevance listing; others must cover ⊇ its matched query tokens), best-value w/ median outlier guard, per-variant history verdict |
 | `summary.js` | Renders the comparison model for SHOPPERS (HISTORY §35): image + dense headline line (price · unit · store · size), Add-to-cart + Watch actions in the header, history verdict w/ dated Other Sizes, ONE muted footer meta line (coverage · range · excluded count w/ tooltip breakdown) |
 | `marketplace.js` | Unified grid (online + flyer cards, store badges, per-card Add-to-Cart on BOTH sources + watch bell on online), sources strip, THREE sort perspectives — Lowest price / Best value / **Featured** — ordered Roadmap stage (rule 9; Lowest price at 'primary' stageBand granularity) → family band → perspective key (price asc / unit value within dominant unit family / featuredScore); card clicks feed Featured's learning (`recordChoice`); card unit-price labels suppressed for >6×-off-median outliers |
@@ -1050,7 +1074,7 @@ the Background Vision job's own.
 | Trigger | What runs |
 |---|---|
 | `0 6 * * MON,TUE,WED,THU` | The brochure/offers pipeline. One SELF child per store runs brochures → offers → price-history harvest, then the coordinator prunes. ⚠️ **Day NAMES only:** Cloudflare counts Sunday = 1, so the old `2,3,5` (meant Tue/Wed/Fri) ran Mon/Tue/Thu. Tuesday-start flyers are not on D4D yet at the Tuesday fire (the 10-06 editions were first seen Thu 10-08), so WED was added (2026-10-09). `cronNext` reads names. |
-| `*/2 * * * *` | Resumes D4D brochure collection for stores still pending. The Ops **Run All** button hands off to this cron too (HISTORY §55). Also the **re-judge sweep** (below), and **Mini marts** (`runMinimartsTick`, lease `minimarts`): shops due every 2 h (6 h when quiet for 3 days), then up to 4 queued snaps in 80 s; a quiet fire costs two D1 reads (HISTORY §69). |
+| `*/2 * * * *` | Resumes D4D brochure collection for stores still pending. The Ops **Run All** button hands off to this cron too (HISTORY §55). Also the **re-judge sweep** (below), and **Mini marts** (`runMinimartsTick`, lease `minimarts`): shops due every 2 h (6 h when quiet for 3 days), then up to 4 queued snaps in 80 s; a quiet fire costs two D1 reads (HISTORY §69). Once an hour, by clock: the **brand links** at :36 (`brandLinks.js`, audit `cron:brandLinks`: offers whose typed brand nobody knew, linked when two of the three readings of the brand agree) and the **re-filing** at :56 (`refile.js`, audit `cron:refile`: the offers a store files under Fresh, Frozen or nowhere, classified again; it writes only what changed) (HISTORY §80). |
 | `45 5 * * *` | Monday registry maintenance: dormancy, consolidation, healing. Does nothing on other days. |
 | `10,30,50 * * * *` | Vision Stage 1 (`runSteadyStateVision`). See the walkthrough below. |
 | `* * * * *` | Everything else, by clock. See the list below. |
@@ -1339,7 +1363,9 @@ external product images — verify via `preview_eval` DOM inspection; preview
   D4D category to exactly one family; a name with no type keyword gates
   nothing; the OCR-name always beats the category. Grow them as real queries
   miss (the "مويه returns zero" class of bug is a one-line synonym fix — in
-  BOTH mirrors).
+  BOTH mirrors). A word that is also the start of another one goes in
+  `WHOLE_WORDS` (طحين is flour, طحينة is tahini). Known gap: "منعم ملابس" finds
+  none of 35 fabric softeners, "سائل صحون" 69 of 101 dish liquids.
 - **Produce is the LOWEST family tier** (derived > base > produce): produce
   nouns are flavour/ingredient modifiers in both word orders, so any other
   family keyword in the name wins regardless of position. When a query names a
@@ -1406,17 +1432,31 @@ external product images — verify via `preview_eval` DOM inspection; preview
   retailer gave no category): an explicit product phrase for an aisle
   outside fresh and frozen wins; a brand whose archive consensus is another
   department wins; a flavour-capable word beside a brand is refused to
-  review (More). Kept: no brand, a brand whose consensus is fresh, a frozen
-  mark in the name, a meat name that says fresh, names a butcher's cut
-  (bone-in, breast, minced, fillet) or is nothing but the brand and the
-  meat ("Urussa Chicken"); smoked meat goes to the deli. A lost guess carries
+  review (More). Kept: no brand, a brand whose consensus is fresh, anything
+  `freshOrFrozen.js` can place, a meat name that says fresh, names a butcher's
+  cut (bone-in, breast, minced, fillet) or is nothing but the brand and the
+  meat; smoked meat goes to the deli. A lost guess carries
   `challenge: 'fresh_name_word'`. To teach it a product, add the phrase to
-  `knowledge/classificationTerms.js`, then `POST /enrich/refile-fresh`
-  (ingest secret; lists what would move, writes only with `?apply=1`).
-  The route also lists rows the rule already moved (their saved field
-  carries the mark), so a refused row can come back out of More. Refused on
-  purpose, and so in More: "chicken in gravy", chicken rings, kebabs beside
-  a brand. "Luncheon" with no retailer category is filed as the can.
+  `knowledge/classificationTerms.js`; the hourly re-filing brings it to the
+  current offers. `POST /enrich/refile-fresh` (ingest secret) is that job on
+  demand: it lists what would move, and writes only with `?apply=1`. Refused on
+  purpose, and so in More: "chicken in gravy", kebabs beside a brand, chicken
+  rings beside one that is not a frozen house. "Luncheon" with no retailer
+  category is filed as the can.
+- **One offer in six comes without a retailer category** (since July; three in
+  four on 21-31 October 2026). A single word of its name then files it, and one
+  word misleads: "Chicken Burger" is beef to the dictionary, okra by the kilo
+  frozen, a "Tomato Tray Pack" kitchenware. `NAMED_OUTRIGHT`
+  (`knowledge/classification.js`) holds phrases read before the words. To add
+  one, count in `offer_archive` how the stores that do name a category file it,
+  write that number beside it, and add the real card to
+  `browse/freshOrFrozen.test.mjs`.
+- **A store's "fresh" says nothing about chicken before December 2026.** Until
+  the 1st the source filed practically all chicken as fresh, so old filings
+  cannot prove a chicken rule. Pictures and badges can.
+- **`offers.search_text` ends with the store category's own words** ("… frozen
+  chicken poultry"), so searching it for "frozen" finds everything filed there.
+  `printedText()` (`browse/freshOrFrozen.js`) cuts them off.
 - **Per-store /prices/backfill calls can transiently fail** with an HTML
   error page when hammered back-to-back (seen 2026-07-16: 7 of 18 stores);
   idempotent — re-run the failed stores with a few seconds' pacing.
@@ -1427,7 +1467,7 @@ external product images — verify via `preview_eval` DOM inspection; preview
 - **The frozen-marker test exists twice by design** (JS regex in
   `browse/mapping.js` + `FROZEN_MARK_SQL` in `storage/browseStore.js`); they
   MUST classify identically or cards/counts/filters drift. Change both or
-  neither.
+  neither. It speaks only for offers that are not read yet.
 - **D1 refuses a SQL statement over 100,000 bytes**, and the Worker then
   answers 500 (`error code: 1101`) in under half a second. Browse builds
   its SQL from generated pieces (the canonical name, the saved
