@@ -8695,7 +8695,8 @@ older flyers. The old code gives back every stored id, so the comparison is soun
 Every store went through the real ingest into a local database, first with the live code, then
 with the new: 2 hidden products come back (Tamimi's beef or lamb at 49.99, one of two cheddars
 at 4.80), 73 second cards of one product disappear (Nesto 53), and 10 products that had one
-card get two (branch flyers read differently, "a7 pro 5g" and "a7 pro 5g i").
+card get two (branch flyers read differently, "a7 pro 5g" and "a7 pro 5g i"). At the reading of
+Monday 28 December 53 of the 73 are still valid; the two Tamimi offers end on the 29th.
 
 "Lowest" labels, 185 now: 10 go at the deploy (9 wrong, one right: a Vileda dryer), 13 start
 again at the store's next reading, 10 of them Tamimi's, and need four new weeks. 153 stay (the
@@ -8711,7 +8712,8 @@ Mix, 7 Days, St Dalfour and Al Youm. Moving old histories to the new ids: they a
 **Still open, rare.** Two products whose names differ only after 80 characters (Nesto's Geepas
 trimmer and clipper), or by a brand on a line of its own (Almadina's blanket sets); sizes whose
 number the short name drops (blankets of 5 and 8 kg, a heater of 11 and 13 fins). For these only
-the guard on the label helps.
+the guard on the label helps, and not always: Lulu's Gtab Kids P8 (399, regular 579) stays "lowest
+in 5 wks" over the 569 of another Gtab, the T13.
 
 Tests: engine 138 files, all pass, also with the clock six days ahead.
 
