@@ -8638,3 +8638,20 @@ deploy was made from a clean clone, `engine-live` (HANDOFF §9).
   no error. The pairs in its log were compared with the product names, no wrong one. Where
   no second reading agrees ("Walima" at Danube) the offer stays as it was.
 - "langnese honey": 64 results; its brand page has 3 offers in 3 stores, Othaim's 53.99 first.
+- First run of the re-filing job (00:56): 2,441 offers read, 101 moved, 8.3 s, no error,
+  exactly the number of the rehearsal. The total stayed at 14,792.
+- Fresh chicken list against the pictures: 199 cards with 61 frozen before, 143 cards with 1
+  frozen after (Danube's "Chicken Fillet 420g", see above). All 137 fresh ones stayed. The 17
+  cards that came into Fresh were looked at one by one, all right.
+- Tiles: Chicken & Poultry 215 -> 152, Meat 177 -> 184, Fish 127 -> 129, Vegetables 185 ->
+  186, Bread 61 -> 68, Frozen Chicken 690 -> 755, Frozen Meat 100 -> 92.
+
+**Found on the way, not fixed: one id for different products.** `deriveIdentity()`
+(`priceHistory.js`) makes an offer's `ph_` id from the flyer's own OCR name, before anybody
+reads the picture. Tamimi's counter tiles all begin with the same words ("حسب اختيارك your
+choice, themari price, 100 grams"), so its mortadella, cheddar, olives and turkey have one
+id. Today 48 of 14,792 offers share an id with a different product, 25 of them at
+Tamimi. Two effects: the "Lowest in N wks" badge can come from another product's prices, and
+two offers with the same id AND the same price become one card (Tamimi's New Zealand lamb
+hides its Brazilian beef, both 49.99; so do two cheddars at 4.80). `deriveIdentity` already
+refuses names too weak to trust; these names are weak too, made of price-tile words only.

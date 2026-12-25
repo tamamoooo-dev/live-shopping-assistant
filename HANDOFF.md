@@ -14,6 +14,9 @@ version stamped `58508a4`). New rules:
 - **Two hourly jobs correct the offers already on the page:** brand links at minute
   36 (`brandLinks.js`), re-filing at minute 56 (`refile.js`). No model is called.
 - **A tile that shows several brands is on the page of each of them.**
+- ⚠️ **Known gap, not fixed:** different products can share one `ph_` id
+  (`deriveIdentity`, made from the flyer's OCR name), about 50 offers, half of them at
+  Tamimi: "Lowest in N wks" can be wrong there, and two offers are hidden (HISTORY §80, end).
 - **Merging with `browse-fast`:** it rewrites the Browse queries, and `71e68f7` here
   changes the brand part of the same file (`storage/browseStore.js`). Merge that
   file by hand and keep "every brand of the title counts".
