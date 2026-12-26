@@ -14,17 +14,18 @@ version stamped `58508a4`). New rules:
 - **Two hourly jobs correct the offers already on the page:** brand links at minute
   36 (`brandLinks.js`), re-filing at minute 56 (`refile.js`). No model is called.
 - **A tile that shows several brands is on the page of each of them.**
-- ⚠️ **Engine fix ready, NOT deployed** (needs the owner's OK): branch
-  `claude/one-id-per-product-2026-12-26` = `f71253a`, on `04649c8`. Different products
-  shared one `ph_` id: "Lowest in N wks" came from another product's prices, and two
-  Tamimi offers are hidden. A tile whose text begins with the shop's own words is now
-  named by the name printed at its end (`offers/printedName.js`), and no "lowest" is
-  shown over a history dearer than the regular price (`browse/deals.js`). It reaches a
-  store at its next offers ingest (Mon to Thu, 09:00 Riyadh); 13 labels start counting
-  again (HISTORY §81).
-- **Merging with `browse-fast`:** it rewrites the Browse queries, and `71e68f7` here
-  changes the brand part of the same file (`storage/browseStore.js`). Merge that
-  file by hand and keep "every brand of the title counts".
+- ⚠️ **Engine ready, NOT deployed** (needs the owner's OK): branch
+  `claude/one-deploy-2026-12-26` = `e2d85d8`, a fast-forward of `main` (`04649c8`), no
+  schema change. It holds everything that was waiting (HISTORY §81, §82):
+  - **one `ph_` id per product.** Different products shared one: "Lowest in N wks" came
+    from another product's prices, and two Tamimi offers are hidden. A tile whose text
+    begins with the shop's own words is now named by the name printed at its end
+    (`offers/printedName.js`), and no "lowest" is shown over a history dearer than the
+    regular price (`browse/deals.js`). It reaches a store at its next offers ingest (Mon
+    to Thu, 09:00 Riyadh); 13 labels start counting again;
+  - **faster Browse and flyer search** (`browse-fast`, §78);
+  - the two commits of 2026-12-11 that were only on the owner's PC: مشوي = محمص in
+    flyer search (the app's `cdfb377` has it), and relay extension 1.3.1 (§76 end).
 
 2026-12-22 App uplift, frontend only (HISTORY §77 to §79, live `ab4b0fd`). Go
 back with a `restore/2026-12-22-*` tag. New rules:
@@ -60,11 +61,9 @@ back with a `restore/2026-12-22-*` tag. New rules:
   3 days old, ended offers left out), else its top taken from a wider list
   (`knownDeals.js`; a brand's top from its departments' lists). `readAhead.js` reads
   the likely lists while the engine is idle.
-- ⚠️ **Engine fix ready, NOT deployed** (needs the owner's OK): branch
-  `browse-fast` = `0efaa04` in the owner's local engine repository, on
-  `58508a4`. Until then about three Browse lists use up D1's ten-second allowance
-  and it refuses the next ones; a first visit can wait 5-8 s. (Merging it with the
-  2026-12-25 branch: see there.)
+- ⚠️ **Its engine half is not live yet**: `browse-fast` = `0efaa04`, now part of the
+  branch named in the entry above. Until then about three Browse lists use up D1's
+  ten-second allowance and it refuses the next ones; a first visit can wait 5-8 s.
 - **The app is kept on the device** (`sw.js` + `src/appShell.js`); off switch:
   `<meta name="app-cache" content="off">`. On localhost only with `?kept`.
 - **All brands draws a letter when it is near** and counts on equally tall rows:
@@ -1249,15 +1248,22 @@ script exists so that never happens again. Flags: `--staging` deploys
 
 **Deploy from the clean copy** `C:\Users\majed\Desktop\claude\engine-live`, a clone used
 for nothing else: `git pull`, `npm.cmd ci`, `node deploy.mjs`, in its
-`brochure-engine\`. ⚠️ `main` in the working folder (`serverless-connector`) holds two
-commits of 2026-12-11 that were never pushed, so `git pull` there asks for a merge
-message and a deploy from it is refused: `b9cf52c` (مشوي = محمص in flyer search, the
-engine half of the app's `cdfb377`; the live engine does not have it) and `f37f4d2` (relay
-extension 1.3.1, HISTORY §76 end; GitHub has 1.3.0). They go to GitHub as a side branch:
-`git push origin main:refs/heads/pc-main-2026-12-26`. After `npm ci`, never
-`npm audit fix` or `npm approve-scripts`: they change tracked files, and the deploy
-refuses. Its warnings are about wrangler only, and the upload works without the two
-install scripts (dry run without them).
+`brochure-engine\`. After `npm ci`, never `npm audit fix` or `npm approve-scripts`: they
+change tracked files, and the deploy refuses. Its warnings are about wrangler only, and
+the upload works without the two install scripts (dry run without them). The working
+folder is `serverless-connector`; its `main` (`f37f4d2`) had two commits GitHub did not
+have, so `git pull` there opened a merge message. Once `claude/one-deploy-2026-12-26` is
+on `main`, that pull is a plain fast-forward.
+
+**Deploy from a cloud session** (the owner, 2026-12-26: "can you do this directly next
+time"). Tried up to the upload, against a stand-in for Cloudflare's API; not set up yet,
+it needs a Cloudflare key from the owner. Save it as a network secret for
+`api.cloudflare.com` (`request_credential`), never in the chat or a file. Rights it should
+need (seen in the rehearsal, not yet proven with a real key): Workers Scripts edit, Queues
+edit, R2 read, Account Settings read. Then, in a clean clone of
+`main`: `npm ci`, and `node deploy.mjs` with `CLOUDFLARE_ACCOUNT_ID` set and any dummy
+text as `CLOUDFLARE_API_TOKEN` (the session's proxy puts the real key in). Same script,
+same refusals, and still only when the owner says so.
 
 The connector still deploys with `npx wrangler deploy` from
 `serverless-connector/`.

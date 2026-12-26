@@ -8718,5 +8718,37 @@ in 5 wks" over the 569 of another Gtab, the T13.
 Tests: engine 138 files, all pass, also with the clock six days ahead.
 
 **The two unsent commits on the PC**, explained at last: `b9cf52c` (the engine half of مشوي =
-محمص; today "مشوي" finds 36 current offers and "محمص" 54) and `f37f4d2` (relay extension 1.3.1,
-§76), both of 11 December. How to send them: HANDOFF §9.
+محمص; "مشوي" finds 36 current offers and "محمص" 54 without it) and `f37f4d2` (relay extension
+1.3.1, §76), both of 11 December. Sent and merged: §82.
+
+## 82. Everything that waited, in one engine branch (2026-12-26)
+
+The owner sent the PC's two branches to GitHub (`pc-main-2026-12-26` = `f37f4d2`,
+`browse-fast` = `0efaa04`) and asked: "can you do this directly next time".
+
+**One branch:** `claude/one-deploy-2026-12-26` = `e2d85d8` = §81's price ids + the PC's main +
+`browse-fast`, by real merges, so all three and `main` can fast-forward to it. **Not merged, not
+deployed** when this was written.
+- The PC's main merged cleanly; the app has had the same word group since `cdfb377`.
+- `browse-fast` and "every brand of the title counts" (§80) had changed the same three queries in
+  `storage/browseStore.js`. Now the title's own brand list is a column of the materialized
+  offers: counted with `json_each`, and tested once per offer for a brand's list and families.
+  The row keeps `category`, `old_price` and `max_price`, which §81's guard reads.
+- Four deliberate faults (list, families, counts, dearest price) are each caught by a test.
+
+**Compared with the engine without the merge**, on the 14,792 offers of 25 December with their
+readings filed by the engine's own code, 530,000 history rows and the live indexes:
+- 354 lists and brand pages, and the summary: the same offers with the same content, only equal
+  deals trade places. 534 searches: 528 identical, the other 6 are the roasted words (here مشوي
+  30 -> 72 offers, محمص 45 -> 72, "باجا مشوية" 0 -> 1; nothing found before is lost).
+- In Cloudflare's own runtime (`wrangler dev --local`): 111 finished answers agree. All first reads
+  together 36 -> 19 s, the slowest 866 -> 430 ms, and 7 ms from the edge copy.
+- Limits: 73 values at most (of 100) over 52,049 real names, longest statement 25 KB (of 100).
+- 138 test files pass, also with the clock 6 and 40 days ahead.
+
+**Deploying without the PC.** No computer was connected to the cloud session, but the deploy needs
+nothing from the PC except the Cloudflare login. The engine builds in the container (same
+wrangler, 2.4 MB), Cloudflare's API answers from there, and the real `wrangler deploy` ran against a
+local stand-in for that API, which showed what it asks for: Workers scripts, queues, and one
+read of the R2 bucket. A key with those rights should be enough; the real API has not been asked
+yet, because there is no key. The route: HANDOFF §9.
