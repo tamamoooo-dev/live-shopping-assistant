@@ -1,5 +1,22 @@
 # Super Search — Project Handoff
 
+2026-12-26 One price id per product, faster Browse and flyer search (HISTORY §81, §82).
+**Live:** the engine (`e2d85d8`) since 2026-12-26 15:37 Riyadh, version `a772cbb7`. Go
+back: `npx wrangler rollback 47fe60ca-7a43-4a32-a229-c9072d5ce3f6` (= `04649c8`). No schema
+change; the app's code did not change. New rules:
+- **One `ph_` id per product.** Different products shared one: "Lowest in N wks" came from
+  another product's prices, and two Tamimi offers were hidden. A tile whose text begins with
+  the shop's own words is now named by the name printed at its end
+  (`offers/printedName.js`). It reaches a store at its next offers ingest, first on Monday 28
+  December 09:00 Riyadh; 13 labels start counting again then.
+- **No "lowest" over a history dearer than the regular price** (`browse/deals.js`, fruit
+  and vegetables excepted). Browse rows must keep `category`, `old_price`, `max_price`.
+- **Browse reads each offer once** (`offersWith` in `storage/browseStore.js`), and a
+  finished answer stays at the edge for an hour (`browseDoc` in `engine.js`): bump
+  `BROWSE_SHAPE` when an answer changes shape.
+- **مشوي = محمص** in flyer search too, as in the app since `cdfb377`.
+- **The engine can be deployed without the owner's PC**, from a cloud session: §9.
+
 2026-12-25 Search by brand, brand pages, fresh or frozen (HISTORY §80).
 **Live in both halves:** the app since 2026-12-25 (go back: `4a83ae4`), the engine
 (`04649c8`) since 2026-12-26 00:30 Riyadh (go back: `npx wrangler rollback` to the
@@ -14,19 +31,6 @@ version stamped `58508a4`). New rules:
 - **Two hourly jobs correct the offers already on the page:** brand links at minute
   36 (`brandLinks.js`), re-filing at minute 56 (`refile.js`). No model is called.
 - **A tile that shows several brands is on the page of each of them.**
-- ⚠️ **On the engine's `main`, NOT deployed yet:** `e2d85d8` (live is still `04649c8`).
-  The owner said "Merge and deploy" on 2026-12-26; the deploy waits for the Cloudflare key
-  (§9) or the PC. No schema change. It holds everything that was waiting (HISTORY §81,
-  §82):
-  - **one `ph_` id per product.** Different products shared one: "Lowest in N wks" came
-    from another product's prices, and two Tamimi offers are hidden. A tile whose text
-    begins with the shop's own words is now named by the name printed at its end
-    (`offers/printedName.js`), and no "lowest" is shown over a history dearer than the
-    regular price (`browse/deals.js`). It reaches a store at its next offers ingest (Mon
-    to Thu, 09:00 Riyadh); 13 labels start counting again;
-  - **faster Browse and flyer search** (`browse-fast`, §78);
-  - the two commits of 2026-12-11 that were only on the owner's PC: مشوي = محمص in
-    flyer search (the app's `cdfb377` has it), and relay extension 1.3.1 (§76 end).
 
 2026-12-22 App uplift, frontend only (HISTORY §77 to §79, live `ab4b0fd`). Go
 back with a `restore/2026-12-22-*` tag. New rules:
@@ -62,9 +66,8 @@ back with a `restore/2026-12-22-*` tag. New rules:
   3 days old, ended offers left out), else its top taken from a wider list
   (`knownDeals.js`; a brand's top from its departments' lists). `readAhead.js` reads
   the likely lists while the engine is idle.
-- ⚠️ **Its engine half is not live yet**: `browse-fast` = `0efaa04`, now on the
-  engine's `main` (entry above). Until then about three Browse lists use up D1's
-  ten-second allowance and it refuses the next ones; a first visit can wait 5-8 s.
+- **Its engine half** (`browse-fast`) is live since 2026-12-26, see the top entry. Before
+  it, about three Browse lists used up D1's ten-second allowance, and it refused the next.
 - **The app is kept on the device** (`sw.js` + `src/appShell.js`); off switch:
   `<meta name="app-cache" content="off">`. On localhost only with `?kept`.
 - **All brands draws a letter when it is near** and counts on equally tall rows:
@@ -1257,14 +1260,18 @@ have, so `git pull` there opened a merge message. They are on GitHub's `main` si
 2026-12-26, and that pull is now a plain fast-forward.
 
 **Deploy from a cloud session** (the owner, 2026-12-26: "can you do this directly next
-time"). Tried up to the upload, against a stand-in for Cloudflare's API; not set up yet,
-it needs a Cloudflare key from the owner. Save it as a network secret for
-`api.cloudflare.com` (`request_credential`), never in the chat or a file. Rights it should
-need (seen in the rehearsal, not yet proven with a real key): Workers Scripts edit, Queues
-edit, R2 read, Account Settings read. Then, in a clean clone of
-`main`: `npm ci`, and `node deploy.mjs` with `CLOUDFLARE_ACCOUNT_ID` set and any dummy
-text as `CLOUDFLARE_API_TOKEN` (the session's proxy puts the real key in). Same script,
-same refusals, and still only when the owner says so.
+time"; done so the same day). Only when the owner says so, with the same script and the same
+refusals:
+1. The session must be on the environment "Super Search". It holds the owner's Cloudflare key
+   as a network secret for `api.cloudflare.com` (rights: Workers Scripts edit, Queues edit,
+   R2 read, Account Settings read), which the session's proxy adds to each request; nobody
+   reads it. From another environment: `switch_environment`, the owner approves.
+2. In a new clone of `main`: `npm ci` in `brochure-engine/`, then `node deploy.mjs` with
+   `CLOUDFLARE_API_TOKEN=proxy-injected`, `CLOUDFLARE_ACCOUNT_ID` (from
+   `api.cloudflare.com/client/v4/accounts`; keep it out of the repository) and `CI=1`. Tests
+   and upload took half a minute.
+3. That environment reaches only the engine, the connector, the app and package sites. A check
+   that needs tile pictures must ask for `cdn.d4donline.com` first.
 
 The connector still deploys with `npx wrangler deploy` from
 `serverless-connector/`.

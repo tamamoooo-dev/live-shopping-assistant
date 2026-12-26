@@ -8659,8 +8659,7 @@ refuses names too weak to trust; these names are weak too, made of price-tile wo
 ## 81. One price id per product (2026-12-26)
 
 The owner: "Prepare the fix", for the gap at the end of §80. Engine branch
-`claude/one-id-per-product-2026-12-26` = `f71253a` on `04649c8`. **Not merged, not
-deployed** when this was written: both wait for the owner's OK.
+`claude/one-id-per-product-2026-12-26` = `f71253a` on `04649c8`, live since the same day (§82).
 
 **The cause.** The source sends a tile as one long line: words from the package, the shop's
 labels and notices, the prices, and at the end the printed name, in Arabic and then in
@@ -8727,8 +8726,8 @@ The owner sent the PC's two branches to GitHub (`pc-main-2026-12-26` = `f37f4d2`
 `browse-fast` = `0efaa04`) and asked: "can you do this directly next time".
 
 **One branch:** `claude/one-deploy-2026-12-26` = `e2d85d8` = §81's price ids + the PC's main +
-`browse-fast`, by real merges, so all three can fast-forward to it. On `main` since 2026-12-26
-(the owner: "Merge and deploy").
+`browse-fast`, by real merges, so all three can fast-forward to it. On `main`, and live, since
+2026-12-26 (the owner: "Merge and deploy").
 - The PC's main merged cleanly; the app has had the same word group since `cdfb377`.
 - `browse-fast` and "every brand of the title counts" (§80) had changed the same three queries in
   `storage/browseStore.js`. Now the title's own brand list is a column of the materialized
@@ -8746,9 +8745,20 @@ readings filed by the engine's own code, 530,000 history rows and the live index
 - Limits: 73 values at most (of 100) over 52,049 real names, longest statement 25 KB (of 100).
 - 138 test files pass, also with the clock 6 and 40 days ahead.
 
-**Deploying without the PC.** No computer was connected to the cloud session, but the deploy needs
-nothing from the PC except the Cloudflare login. The engine builds in the container (same
-wrangler, 2.4 MB), Cloudflare's API answers from there, and the real `wrangler deploy` ran against a
-local stand-in for that API, which showed what it asks for: Workers scripts, queues, and one
-read of the R2 bucket. A key with those rights should be enough; the real API has not been asked
-yet, because there is no key. The route: HANDOFF §9.
+**Deployed from the cloud session**, at 15:37 Riyadh, version `a772cbb7`. No computer was connected
+to the session, but the deploy needs nothing from the PC except the Cloudflare login. A rehearsal
+of the real `wrangler deploy` against a local stand-in for Cloudflare's API showed which rights it
+uses; the owner made a key with those and saved it on the environment "Super Search" (HANDOFF §9).
+Every live setting (schedules, queue, bindings, variables) matched `wrangler.toml` before.
+
+**Live, before and after:**
+- Counts of all 12 departments and 829 brands: the same. Milk, Langnese honey, Snickers: the same
+  offers. In a list of 108 cheeses nine cards now come from another flyer of the same shop: same
+  product, same price.
+- In the app: مشوي 20 -> 58 flyer offers, محمص 47 -> 58 (the engine's answers 39 -> 98, 69 -> 98).
+- The wrong "lowest" is gone from both Americana offers at Lulu and from Othaim's 180 g mozzarella.
+- Ten Browse and search answers in a row at iPhone size, none refused. From the session, network
+  included: Browse home 2.3 -> 1.6 s, the search for milk 3.6 -> 2.4 s (one try each).
+
+**To look at after Monday's ingest** (28 December, 09:00 Riyadh): the two hidden Tamimi offers (both
+end on the 29th), the double cards, the 13 labels that start again (§81).
