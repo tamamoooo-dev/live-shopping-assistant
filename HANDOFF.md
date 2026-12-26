@@ -14,9 +14,10 @@ version stamped `58508a4`). New rules:
 - **Two hourly jobs correct the offers already on the page:** brand links at minute
   36 (`brandLinks.js`), re-filing at minute 56 (`refile.js`). No model is called.
 - **A tile that shows several brands is on the page of each of them.**
-- ⚠️ **Engine ready, NOT deployed** (needs the owner's OK): branch
-  `claude/one-deploy-2026-12-26` = `e2d85d8`, a fast-forward of `main` (`04649c8`), no
-  schema change. It holds everything that was waiting (HISTORY §81, §82):
+- ⚠️ **On the engine's `main`, NOT deployed yet:** `e2d85d8` (live is still `04649c8`).
+  The owner said "Merge and deploy" on 2026-12-26; the deploy waits for the Cloudflare key
+  (§9) or the PC. No schema change. It holds everything that was waiting (HISTORY §81,
+  §82):
   - **one `ph_` id per product.** Different products shared one: "Lowest in N wks" came
     from another product's prices, and two Tamimi offers are hidden. A tile whose text
     begins with the shop's own words is now named by the name printed at its end
@@ -61,8 +62,8 @@ back with a `restore/2026-12-22-*` tag. New rules:
   3 days old, ended offers left out), else its top taken from a wider list
   (`knownDeals.js`; a brand's top from its departments' lists). `readAhead.js` reads
   the likely lists while the engine is idle.
-- ⚠️ **Its engine half is not live yet**: `browse-fast` = `0efaa04`, now part of the
-  branch named in the entry above. Until then about three Browse lists use up D1's
+- ⚠️ **Its engine half is not live yet**: `browse-fast` = `0efaa04`, now on the
+  engine's `main` (entry above). Until then about three Browse lists use up D1's
   ten-second allowance and it refuses the next ones; a first visit can wait 5-8 s.
 - **The app is kept on the device** (`sw.js` + `src/appShell.js`); off switch:
   `<meta name="app-cache" content="off">`. On localhost only with `?kept`.
@@ -1252,8 +1253,8 @@ for nothing else: `git pull`, `npm.cmd ci`, `node deploy.mjs`, in its
 change tracked files, and the deploy refuses. Its warnings are about wrangler only, and
 the upload works without the two install scripts (dry run without them). The working
 folder is `serverless-connector`; its `main` (`f37f4d2`) had two commits GitHub did not
-have, so `git pull` there opened a merge message. Once `claude/one-deploy-2026-12-26` is
-on `main`, that pull is a plain fast-forward.
+have, so `git pull` there opened a merge message. They are on GitHub's `main` since
+2026-12-26, and that pull is now a plain fast-forward.
 
 **Deploy from a cloud session** (the owner, 2026-12-26: "can you do this directly next
 time"). Tried up to the upload, against a stand-in for Cloudflare's API; not set up yet,

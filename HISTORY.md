@@ -8727,8 +8727,8 @@ The owner sent the PC's two branches to GitHub (`pc-main-2026-12-26` = `f37f4d2`
 `browse-fast` = `0efaa04`) and asked: "can you do this directly next time".
 
 **One branch:** `claude/one-deploy-2026-12-26` = `e2d85d8` = §81's price ids + the PC's main +
-`browse-fast`, by real merges, so all three and `main` can fast-forward to it. **Not merged, not
-deployed** when this was written.
+`browse-fast`, by real merges, so all three can fast-forward to it. On `main` since 2026-12-26
+(the owner: "Merge and deploy").
 - The PC's main merged cleanly; the app has had the same word group since `cdfb377`.
 - `browse-fast` and "every brand of the title counts" (§80) had changed the same three queries in
   `storage/browseStore.js`. Now the title's own brand list is a column of the materialized
